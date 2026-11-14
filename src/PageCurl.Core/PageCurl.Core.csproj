@@ -8,6 +8,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>10.0-recommended</AnalysisLevel>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- Compare against the last published release; restored from nuget.org. -->
+    <PackageValidationBaselineVersion>0.1.2</PackageValidationBaselineVersion>
     <PackageIcon>pagecurl-icon.png</PackageIcon>
     <Description>Platform-independent page-turn interaction, navigation and developable page geometry.</Description>
   </PropertyGroup>

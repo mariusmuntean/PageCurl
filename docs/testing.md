@@ -184,8 +184,16 @@ See Microsoft's [analysis modes](https://learn.microsoft.com/en-us/dotnet/fundam
 Packing Core and MAUI runs the SDK's [package validation](https://learn.microsoft.com/en-us/dotnet/fundamentals/apicompat/package-validation/overview).
 MAUI also requires equal public APIs and parameter names across compatible
 frameworks in each host's package. Android's generated resource class is internal;
-it is not part of the controls' public contract. Cross-version compatibility
-against a published baseline remains a release gate.
+it is not part of the controls' public contract.
+
+Both packages also validate against the published `0.1.2` baseline
+(`PackageValidationBaselineVersion`), which restore downloads from nuget.org.
+Removing or changing a public member, or renaming a parameter, fails `pack`.
+A pack that includes `net10.0` serves every baseline framework; the
+Windows-only pack ignores the baseline frameworks it cannot build, which the
+macOS pack covers. Messages that baseline platform references (WinUI, iOS,
+Android) cannot be resolved on another host are informational. Update the
+baseline version and the ignored framework names together after each release.
 Package inspection also checks the published icon metadata and square PNG asset.
 
 The distribution job combines unsigned macOS/Windows inputs, requires all five
