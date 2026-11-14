@@ -63,6 +63,13 @@ jobs:
           dotnet build src/PageCurl.Maui/PageCurl.Maui.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0 --no-restore
       - name: Run neutral MAUI tests
         run: dotnet run --project tests/PageCurl.Maui.Tests/PageCurl.Maui.Tests.csproj -c Release -f net10.0
+      - name: Retain golden image differences
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: golden-failures
+          path: tests/PageCurl.Maui.Tests/bin/Release/net10.0/golden-failures
+          if-no-files-found: ignore
       - name: Build native regression fixture
         run: dotnet build tests/PageCurl.Apple.Tests/PageCurl.Apple.Tests.csproj -c Release -f net10.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64
       - name: Run native regression assertions

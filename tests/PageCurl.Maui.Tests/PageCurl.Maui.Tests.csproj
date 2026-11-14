@@ -15,4 +15,9 @@
     <ProjectReference Include="../../src/PageCurl.Maui/PageCurl.Maui.csproj" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Renderer golden references; regenerate only with tools/regenerate-goldens.sh. -->
+    <None Include="Golden/*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

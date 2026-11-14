@@ -42,7 +42,9 @@ internal static class Program
             Console.WriteLine($"PASS {nameof(PageSpreadViewTests)}");
             PageCurlRendererTests.RunAll();
             Console.WriteLine($"PASS {nameof(PageCurlRendererTests)}");
-            Console.WriteLine("All 6 MAUI test groups passed.");
+            GoldenImageTests.RunAll();
+            Console.WriteLine($"PASS {nameof(GoldenImageTests)}");
+            Console.WriteLine("All 7 MAUI test groups passed.");
             return 0;
         }
         catch (Exception exception)

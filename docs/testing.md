@@ -50,6 +50,28 @@ Renderer checks draw idle and active frames onto a CPU raster canvas, keep
 caller images alive through resource release, and bound warmed frame
 allocations to Skia's per-draw vertex wrappers.
 
+Golden-image checks render the renderer onto a CPU raster surface for 31
+fixed poses: each edge anchor at progress 0.1, 0.35, 0.6 and 0.9, diagonal
+and automatic-corner pulls, the four pinned corners, spread turns forward and
+backward, each `BacksideMode`, and `AspectFit` letterboxing. Generated
+checkerboard and stripe textures expose texture swimming without depending on
+host fonts. References live in `tests/PageCurl.Maui.Tests/Golden/`.
+A pixel matches when a pixel within 1 px in the other image differs by at most
+2 per channel, checked in both directions; at most 0.2% of compared pixels may
+differ. Pixels within 2 px of the mesh silhouette are excluded. Mesh shaders
+sample textures with nearest-neighbour filtering, so an equivalent
+tessellation can move texel edges by a fraction of a pixel; the symmetric
+neighbourhood accepts that while still failing on appearing, vanishing or
+recoloured features. A 96 by 96 mesh passes; a 40 by 40 mesh, a 2 px pointer
+shift and a backside dim change fail. Failures write `*.actual.png` and
+`*.diff.png` to `golden-failures/` in the test output directory; CI retains
+them. Regenerate references only deliberately with
+`bash tools/regenerate-goldens.sh`, review every changed image, and commit
+them separately. Regeneration exits nonzero and is byte-reproducible on the
+same machine. On the CPU raster path a `SolidColor` backside renders black
+because vertex colors modulate the black paint when no shader is set; the
+references record this current behavior.
+
 Continuations run on one pumped UI thread. Cancellation tests distinguish a
 cancelled caller wait from completion of serialized capture cleanup; disposal
 checks await that cleanup. Settling loops stop after 600 frames. Both turn
