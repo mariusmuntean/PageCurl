@@ -24,7 +24,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 
 | # | Phase | Item | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| S1 | 0 Safety net | API compatibility baseline against published 0.1.2 | – | in progress |
+| S1 | 0 Safety net | API compatibility baseline against published 0.1.2 | – | done 8b06fa1 |
 | S2 | 0 Safety net | Extract an internal, canvas-only `PageCurlRenderer` (pure move) | S1 | todo |
 | S3 | 0 Safety net | Golden-image tests for the renderer (CPU raster, fixed poses) | S2 | todo |
 | S4 | 0 Safety net | Geometry reference mapping and property tests | S1 | todo |
