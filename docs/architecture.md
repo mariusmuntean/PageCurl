@@ -6,8 +6,10 @@ PageCurl keeps interaction, geometry, rendering, and presentation separate.
   settling. `PageCurlGeometry` fills reusable mesh buffers. `PageNavigationState`
   provides optional page-index rules for samples and consumers.
 - `PageCurl.Maui` adapts the core to MAUI with `PageTurnView`, a SkiaSharp
-  `SKGLView`. It owns touch capture, shaders, fixed render buffers, invalidation,
-  and the 60 Hz settle timer. `PageCurlView` adds live MAUI content and owned
+  `SKGLView`. It owns bindable properties, touch capture, lifecycle,
+  invalidation, and the 60 Hz settle timer. An internal `PageCurlRenderer`
+  draws each frame onto any `SKCanvas`; it owns the paints, shaders, mesh
+  buffer and fixed Skia vertex arrays. `PageCurlView` adds live MAUI content and owned
   snapshots. `PageSpreadView` places one full-width renderer over two live
   pages and a gutter.
 - `PageCurl.Demo` owns generated sample images and shows gesture, command,

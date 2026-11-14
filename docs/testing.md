@@ -46,6 +46,10 @@ and protect explicit captures from delayed automatic refreshes without losing
 later edits. Native-layout waits cover cancellation, replacement, disconnect
 and immediate hide/re-entry; reconnects preserve serialized capture cleanup.
 
+Renderer checks draw idle and active frames onto a CPU raster canvas, keep
+caller images alive through resource release, and bound warmed frame
+allocations to Skia's per-draw vertex wrappers.
+
 Continuations run on one pumped UI thread. Cancellation tests distinguish a
 cancelled caller wait from completion of serialized capture cleanup; disposal
 checks await that cleanup. Settling loops stop after 600 frames. Both turn

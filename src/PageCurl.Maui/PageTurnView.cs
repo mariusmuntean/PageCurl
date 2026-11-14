@@ -152,22 +152,7 @@ public sealed class PageTurnView : SKGLView
         propertyChanged: OnVisualPropertyChanged);
 
     private readonly PageCurlOptions _options;
-    private readonly PageMeshBuffer _meshBuffer;
-    private static readonly SKSamplingOptions ImageSampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
-    private SKPaint? _frontPaint;
-    private SKPaint? _backPaint;
-    private SKPaint? _imagePaint;
-    private SKPaint? _placeholderPaint;
-    private readonly SKPoint[] _frontPoints;
-    private readonly SKPoint[] _frontTexturePoints;
-    private readonly SKColor[] _frontColors;
-    private readonly SKPoint[] _backPoints;
-    private readonly SKPoint[] _backTexturePoints;
-    private readonly SKColor[] _backColors;
-    private SKShader? _frontShader;
-    private SKShader? _backShader;
-    private SKImage? _frontShaderImage;
-    private SKImage? _backShaderImage;
+    private readonly PageCurlRenderer _renderer;
     private Vector2 _canvasSize;
     private PageViewportRect _contentViewport;
     private readonly PageTurnPointerCapture _pointerCapture = new();
@@ -177,8 +162,6 @@ public sealed class PageTurnView : SKGLView
     private bool _handlerDisconnected;
     private bool _syncingAnchor;
     private int _surfaceGeneration;
-    private int _previousFrontVertexCount;
-    private int _previousBackVertexCount;
     private long _frameCount;
     private double _lastFrameMilliseconds;
     private double _totalFrameMilliseconds;
@@ -194,14 +177,8 @@ public sealed class PageTurnView : SKGLView
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
-        _meshBuffer = new PageMeshBuffer(options);
+        _renderer = new PageCurlRenderer(options);
         Controller = new PageTurnController(options);
-        _frontPoints = new SKPoint[_meshBuffer.FrontVertices.Length];
-        _frontTexturePoints = new SKPoint[_meshBuffer.FrontVertices.Length];
-        _frontColors = new SKColor[_meshBuffer.FrontVertices.Length];
-        _backPoints = new SKPoint[_meshBuffer.BackVertices.Length];
-        _backTexturePoints = new SKPoint[_meshBuffer.BackVertices.Length];
-        _backColors = new SKColor[_meshBuffer.BackVertices.Length];
 
         var pageChangeThreshold = options.PageChangeThreshold;
         var flickEnabled = options.FlickEnabled;
@@ -212,7 +189,7 @@ public sealed class PageTurnView : SKGLView
 
         EnableTouchEvents = true;
         AttachViewHandlers();
-        EnsureGraphicsResources();
+        _renderer.EnsureResources();
     }
 
     public SKImage? FrontImage
@@ -458,13 +435,13 @@ public sealed class PageTurnView : SKGLView
             StopAnimationLoop();
             Controller.Cancel(animate: false);
             DetachViewHandlers();
-            ReleaseGraphicsResources();
+            _renderer.ReleaseResources();
             return;
         }
 
         _handlerDisconnected = false;
         AttachViewHandlers();
-        EnsureGraphicsResources();
+        _renderer.EnsureResources();
         StartAnimationLoop();
         InvalidateSurface();
         QueueSurfaceRecovery();
@@ -544,70 +521,26 @@ public sealed class PageTurnView : SKGLView
         var startAllocatedBytes = measure ? GC.GetAllocatedBytesForCurrentThread() : 0;
         try
         {
-            EnsureGraphicsResources();
-            var canvas = e.Surface.Canvas;
             var info = e.Info;
             _canvasSize = new Vector2(MathF.Max(info.Width, 0), MathF.Max(info.Height, 0));
-            canvas.Clear(ToSkColor(SurfaceColor));
-
             _contentViewport = GetContentViewport(_canvasSize);
-            var pageRect = ToSkRect(_contentViewport);
-            var pageSize = _contentViewport.Size;
             var snapshot = Controller.Snapshot;
-            var underPageImage = snapshot.Direction == PageTurnDirection.Backward
-                ? PreviousPageImage ?? UnderPageImage
-                : UnderPageImage;
-            DrawImage(canvas, underPageImage, pageRect);
-
-            if (snapshot.State == PageTurnState.Idle)
-            {
-                DrawImage(canvas, FrontImage, pageRect);
-                return;
-            }
-
-            var pose = Controller.GetCurlPose(pageSize);
-            PageCurlGeometry.Build(_meshBuffer, pageSize, pose, _options);
-            var offset = new SKPoint(_contentViewport.Origin.X, _contentViewport.Origin.Y);
-            DrawMesh(
-                canvas,
-                _meshBuffer.FrontVertices,
-                _meshBuffer.FrontVertexCount,
+            var pose = snapshot.State == PageTurnState.Idle
+                ? default
+                : Controller.GetCurlPose(_contentViewport.Size);
+            var frame = new PageCurlRenderFrame(
+                ToSkColor(SurfaceColor),
+                _contentViewport,
                 FrontImage,
-                PageBacksideMode.CustomContent,
-                1,
-                SKColors.White,
-                _frontPaint!,
-                ref _frontShader,
-                ref _frontShaderImage,
-                _frontPoints,
-                _frontTexturePoints,
-                _frontColors,
-                offset,
-                PageEdge.Auto,
-                ref _previousFrontVertexCount);
-            var backsideImage = BacksideMode switch
-            {
-                PageBacksideMode.MirroredFront => FrontImage,
-                PageBacksideMode.CustomContent => BackImage ?? FrontImage,
-                _ => null,
-            };
-            DrawMesh(
-                canvas,
-                _meshBuffer.BackVertices,
-                _meshBuffer.BackVertexCount,
-                backsideImage,
+                BackImage,
+                UnderPageImage,
+                PreviousPageImage,
                 BacksideMode,
                 BacksideDimFactor,
                 ToSkColor(BacksideColor),
-                _backPaint!,
-                ref _backShader,
-                ref _backShaderImage,
-                _backPoints,
-                _backTexturePoints,
-                _backColors,
-                offset,
-                snapshot.FreeEdge,
-                ref _previousBackVertexCount);
+                snapshot,
+                pose);
+            _renderer.Render(e.Surface.Canvas, e.Surface.Context, in frame);
         }
         finally
         {
@@ -710,17 +643,8 @@ public sealed class PageTurnView : SKGLView
         });
     }
 
-    private void DrawImage(SKCanvas canvas, SKImage? image, SKRect destination)
-    {
-        if (image is null)
-        {
-            canvas.DrawRect(destination, _placeholderPaint!);
-            return;
-        }
-
-        canvas.DrawImage(image, destination, ImageSampling, _imagePaint!);
-    }
-
+    // Retained with its original signature: the native Apple fixture
+    // (NativeMeshTests) invokes it through reflection.
     private static void DrawMesh(
         SKCanvas canvas,
         MeshVertex[] vertices,
@@ -737,73 +661,24 @@ public sealed class PageTurnView : SKGLView
         SKColor[] colors,
         SKPoint offset,
         PageEdge freeEdge,
-        ref int previousCount)
-    {
-        if (count < 3)
-        {
-            return;
-        }
-
-        EnsureShader(image, ref shader, ref shaderImage);
-        paint.Shader = shader;
-        var imageWidth = image?.Width ?? 1;
-        var imageHeight = image?.Height ?? 1;
-        for (var i = 0; i < count; i++)
-        {
-            var vertex = vertices[i];
-            points[i] = new SKPoint(vertex.Position.X + offset.X, vertex.Position.Y + offset.Y);
-            var texture = vertex.TextureCoordinate;
-            if (backsideMode == PageBacksideMode.CustomContent)
-            {
-                texture = freeEdge switch
-                {
-                    PageEdge.Left or PageEdge.Right => new(1 - texture.X, texture.Y),
-                    PageEdge.Top or PageEdge.Bottom => new(texture.X, 1 - texture.Y),
-                    _ => texture,
-                };
-            }
-            var sample = PageBacksideMapping.Map(
-                backsideMode,
-                texture,
-                vertex.Shade,
-                dimFactor);
-            texturePoints[i] = new SKPoint(
-                sample.TextureCoordinate.X * imageWidth,
-                sample.TextureCoordinate.Y * imageHeight);
-            var shade = Math.Clamp(sample.Shade, 0, 1);
-            colors[i] = sample.UsesTexture && image is not null
-                ? ShadeColor(SKColors.White, shade)
-                : ShadeColor(solidColor, shade);
-        }
-
-        // The public Skia API consumes whole arrays. Only the previously used
-        // tail needs clearing; untouched storage is already transparent.
-        for (var i = count; i < previousCount; i++)
-        {
-            points[i] = default;
-            texturePoints[i] = default;
-            colors[i] = SKColors.Transparent;
-        }
-
-        previousCount = count;
-        // The array draw overload leaves the native vertex copy to finalization.
-        // Own that copy explicitly so large frames release it promptly.
-        using var mesh = SKVertices.CreateCopy(SKVertexMode.Triangles, points, texturePoints, colors);
-        canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
-        paint.Shader = null;
-    }
-
-    private static void EnsureShader(SKImage? image, ref SKShader? shader, ref SKImage? shaderImage)
-    {
-        if (ReferenceEquals(image, shaderImage))
-        {
-            return;
-        }
-
-        shader?.Dispose();
-        shader = image?.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp);
-        shaderImage = image;
-    }
+        ref int previousCount) =>
+        PageCurlRenderer.DrawMesh(
+            canvas,
+            vertices,
+            count,
+            image,
+            backsideMode,
+            dimFactor,
+            solidColor,
+            paint,
+            ref shader,
+            ref shaderImage,
+            points,
+            texturePoints,
+            colors,
+            offset,
+            freeEdge,
+            ref previousCount);
 
     private void AttachViewHandlers()
     {
@@ -848,32 +723,6 @@ public sealed class PageTurnView : SKGLView
                 InvalidateSurface();
             }
         });
-    }
-
-    private void EnsureGraphicsResources()
-    {
-        _frontPaint ??= new SKPaint { IsAntialias = true };
-        _backPaint ??= new SKPaint { IsAntialias = true };
-        _imagePaint ??= new SKPaint { Color = SKColors.White, IsAntialias = true };
-        _placeholderPaint ??= new SKPaint { Color = new SKColor(250, 250, 250), IsAntialias = true };
-    }
-
-    private void ReleaseGraphicsResources()
-    {
-        _frontShader?.Dispose();
-        _frontShader = null;
-        _frontShaderImage = null;
-        _backShader?.Dispose();
-        _backShader = null;
-        _backShaderImage = null;
-        _frontPaint?.Dispose();
-        _frontPaint = null;
-        _backPaint?.Dispose();
-        _backPaint = null;
-        _imagePaint?.Dispose();
-        _imagePaint = null;
-        _placeholderPaint?.Dispose();
-        _placeholderPaint = null;
     }
 
     private void StopAnimationLoop()
@@ -957,12 +806,6 @@ public sealed class PageTurnView : SKGLView
         return new Vector2(location.X - viewport.Origin.X, location.Y - viewport.Origin.Y);
     }
 
-    private static SKRect ToSkRect(PageViewportRect viewport) => new(
-        viewport.Origin.X,
-        viewport.Origin.Y,
-        viewport.Origin.X + viewport.Size.X,
-        viewport.Origin.Y + viewport.Size.Y);
-
     private static bool IsValidPageSize(Vector2 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && value.X > 0 && value.Y > 0;
 
@@ -974,10 +817,4 @@ public sealed class PageTurnView : SKGLView
 
     private static byte ToByte(float component) =>
         (byte)Math.Clamp((int)MathF.Round(component * 255), 0, 255);
-
-    private static SKColor ShadeColor(SKColor color, float shade) => new(
-        (byte)Math.Clamp((int)MathF.Round(color.Red * shade), 0, 255),
-        (byte)Math.Clamp((int)MathF.Round(color.Green * shade), 0, 255),
-        (byte)Math.Clamp((int)MathF.Round(color.Blue * shade), 0, 255),
-        color.Alpha);
 }
