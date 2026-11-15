@@ -143,6 +143,30 @@ The native host runs in Release with the demo's XAML source generation so timing
 checks exercise the shipping configuration. Microsoft also recommends
 [Release builds for profiling](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/profiling?view=net-maui-10.0).
 
+## Performance benchmarks
+
+`tests/PageCurl.Benchmarks` is a Stopwatch harness (no extra package
+dependencies) for `Build` on edge, spread and cone poses at 64 by 64 and 24 by
+32, `PageCurlRenderer` frames on a 1170 by 1560 CPU raster surface, idle
+frames, `SKVertices` copies and controller drag and settle loops. It reports
+median and p95 per operation over 41 samples taken round-robin across
+scenarios, allocated bytes per operation, vertex counts and the host load
+average. On macOS it requests user-interactive QoS so the thread prefers
+performance cores. Run it in Release on a quiet machine:
+
+```bash
+dotnet run --project tests/PageCurl.Benchmarks/PageCurl.Benchmarks.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0 -- --markdown before.md
+```
+
+Compare two reports with `-- --compare before.md after.md`; it fails when a
+scenario is more than 5% slower. Add `--symmetric` to check that two runs of
+the same build agree within 5% before trusting a comparison. `--quick` and
+`--filter <text>` shorten exploratory runs. Shared CI runners are too noisy
+for a timing gate, so CI does not run it. Background load (emulators,
+simulators, builds) moves medians by 5 to 20%; record the load average with
+every result. Recorded numbers live in
+[the performance baseline](validation/perf-baseline-2026-11/README.md).
+
 ## Visual and device checks
 
 The native fixture compiles the exact five-page reader recipe from

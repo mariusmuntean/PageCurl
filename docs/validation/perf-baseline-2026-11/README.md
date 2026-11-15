@@ -1,0 +1,69 @@
+# Performance baseline, November 2026
+
+Recorded for the [performance and samples plan](../../plans/2026-11-14-performance-and-samples.md)
+(item S5) before any Phase 1 or 2 change. Later items compare against these
+reports with `--compare`.
+
+## Machine and toolchain
+
+- Apple M1 Pro, 10 logical CPUs, 32 GB, macOS 27.0.1 (26A434), arm64.
+- .NET SDK 10.0.403, runtime 10.0.14, Release, `net10.0`.
+- Source: commit `6eb15e6` plus the S5 harness (no library changes).
+- Thread QoS user-interactive; samples interleaved across scenarios.
+- Not a quiet machine: other workloads (Android emulators, an iOS simulator)
+  were running. Load average 10.98 to 16.74 during the recorded pair.
+
+## Command
+
+```bash
+dotnet run --project tests/PageCurl.Benchmarks/PageCurl.Benchmarks.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0 -- --markdown run.md
+dotnet tests/PageCurl.Benchmarks/bin/Release/net10.0/PageCurl.Benchmarks.dll --compare docs/validation/perf-baseline-2026-11/baseline-run-a.md run.md
+```
+
+## Recorded pair
+
+Full reports: [run A](baseline-run-a.md) and [run B](baseline-run-b.md).
+Page 1170 by 1560 px; renders draw onto a CPU raster surface of that size
+(spread: twice the width). Medians in microseconds per operation.
+
+| Scenario | Run A | Run B | Change | Allocated B/op | Detail |
+| --- | ---: | ---: | ---: | ---: | --- |
+| build edge 64x64 | 905.71 | 911.59 | +0.6% | 0 | 25344 of 26112 vertices |
+| build spread 64x64 | 991.71 | 997.64 | +0.6% | 0 | 25344 of 26112 vertices |
+| build cone 64x64 | 757.67 | 761.78 | +0.5% | 0 | 24576 of 26112 vertices |
+| build edge 24x32 | 125.76 | 129.12 | +2.7% | 0 | 4992 of 5280 vertices |
+| build spread 24x32 | 141.46 | 137.80 | -2.6% | 0 | 4992 of 5280 vertices |
+| build cone 24x32 | 89.45 | 92.31 | +3.2% | 0 | 4608 of 5280 vertices |
+| render edge 64x64 | 14778.95 | 14636.40 | -1.0% | 160 | |
+| render spread 64x64 | 14581.84 | 15281.95 | +4.8% | 160 | |
+| render cone 64x64 | 9296.84 | 9221.81 | -0.8% | 80 | |
+| render edge 24x32 | 9884.74 | 9778.90 | -1.1% | 160 | |
+| render idle | 1478.91 | 1455.97 | -1.6% | 0 | |
+| skvertices copy 64x64 | 46.31 | 46.24 | -0.2% | 80 | full-capacity arrays |
+| skvertices copy 24x32 | 9.22 | 9.14 | -0.9% | 80 | full-capacity arrays |
+| controller drag sample | 0.03 | 0.03 | +0.0% | 0 | UpdateDrag + GetCurlPose |
+| controller settle turn | 0.68 | 0.68 | +0.0% | 0 | 28 ticks at 60 Hz |
+
+`--compare --symmetric`: PASS, no scenario differs by more than 5%.
+
+Render frames allocate only the managed `SKVertices` wrapper per mesh draw
+(80 bytes each; the cone back stream was empty in this pose). Geometry and
+controller loops allocate nothing.
+
+## Stability evidence
+
+The harness first ran scenarios sequentially at default QoS while load
+averages were 18 to 80; six consecutive pairs each had 2 to 10 scenarios
+differing by more than 5% (up to 19.6%), with bimodal results on the short
+24 by 32 builds. After interleaving samples and requesting user-interactive
+QoS, three pairs at load 3.6 to 11: the first two had two scenarios each at
+5.4% to 7.1% (24 by 32 builds and render edge 24x32), the third (recorded
+above) agreed within 5% everywhere. Treat differences under about 7% on the
+24 by 32 and render scenarios as noise on a loaded machine; rerun with
+`--symmetric` before drawing conclusions.
+
+## Not yet recorded
+
+Device numbers (a recent iPhone, a mid-range Android device and a Mac) come
+from the S6 demo overlay and are recorded by the maintainer. Until then, G4,
+R6 and X1 remain gated.

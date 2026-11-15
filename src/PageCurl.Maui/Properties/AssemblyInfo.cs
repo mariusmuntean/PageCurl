@@ -1,3 +1,4 @@
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("PageCurl.Maui.Tests")]
+[assembly: InternalsVisibleTo("PageCurl.Benchmarks")]
