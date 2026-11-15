@@ -52,7 +52,8 @@ lists public signatures.
 
 The sample has Single, Spread, Content and Backside scenes. It demonstrates
 navigation boundaries, edge/corner anchors, live controls, local video,
-backside choices, reduced motion and haptics.
+backside choices, reduced motion and haptics. Its Options panel has a
+performance overlay with a scripted 20-page run for measuring frame times.
 
 Use the SDK and workload set pinned in `global.json`. From the repository root
 on macOS:

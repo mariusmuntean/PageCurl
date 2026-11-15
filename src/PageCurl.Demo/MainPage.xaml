@@ -70,6 +70,23 @@
                         PageTurnCompleted="OnPageTurnCompleted"
                         PageChangeThresholdCrossed="OnThresholdCrossed"
                         SnapshotFailed="OnSnapshotFailed" />
+                    <Border
+                        x:Name="PerformanceOverlay"
+                        IsVisible="False"
+                        InputTransparent="True"
+                        ZIndex="10"
+                        Padding="10,8"
+                        Margin="6"
+                        HorizontalOptions="Start"
+                        VerticalOptions="Start"
+                        BackgroundColor="#E0171816"
+                        StrokeThickness="0"
+                        StrokeShape="RoundRectangle 8">
+                        <VerticalStackLayout Spacing="4">
+                            <Label x:Name="PerformanceMetricsLabel" FontSize="11" TextColor="White" />
+                            <Label x:Name="PerformanceRunLabel" FontSize="11" TextColor="#FFD58A" IsVisible="False" />
+                        </VerticalStackLayout>
+                    </Border>
                 </Grid>
             </Border>
 
@@ -147,6 +164,17 @@
                                 </VerticalStackLayout>
                                 <Switch x:Name="ReduceMotionSwitch" Grid.Column="1" Toggled="OnReduceMotionToggled" SemanticProperties.Description="Reduce page-turn motion" />
                             </Grid>
+
+                            <VerticalStackLayout Spacing="7">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <VerticalStackLayout Spacing="1">
+                                        <Label Text="Performance overlay" FontAttributes="Bold" FontSize="13" />
+                                        <Label Text="Paint time, allocations and mesh size." Style="{StaticResource QuietText}" />
+                                    </VerticalStackLayout>
+                                    <Switch x:Name="PerformanceSwitch" Grid.Column="1" Toggled="OnPerformanceToggled" SemanticProperties.Description="Show the performance overlay" />
+                                </Grid>
+                                <Button x:Name="ScriptedTurnsButton" Text="Turn 20 pages" IsVisible="False" Style="{StaticResource QuietButton}" Clicked="OnScriptedTurnsClicked" SemanticProperties.Description="Run twenty programmatic page turns and report frame times" />
+                            </VerticalStackLayout>
                         </VerticalStackLayout>
                     </ScrollView>
                 </Grid>

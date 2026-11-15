@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using PageCurl.Core;
 using PageCurl.Demo.Views;
@@ -32,6 +33,8 @@ public partial class MainPage : ContentPage
     };
     private readonly PageSpreadNavigationState _spreadNavigation = new(PageCount);
     private readonly PageTurnHaptics _haptics = new();
+    private readonly PerformanceMonitor _performance = new();
+    private bool _scriptedTurnsRunning;
     private DemoPageSet? _pageSet;
     private int? _spreadContentIndex;
     private int? _backsideContentIndex;
@@ -71,6 +74,7 @@ public partial class MainPage : ContentPage
             if (_scene == ShowcaseScene.Spread && e.PropertyName is nameof(PageSpreadView.CanTurnForward) or nameof(PageSpreadView.CanTurnBackward))
                 UpdateNavigationButtons();
         };
+        _performance.Updated += (_, _) => UpdatePerformanceOverlay();
         EnsureResources();
         SelectScene(ShowcaseScene.Single);
     }
@@ -84,11 +88,13 @@ public partial class MainPage : ContentPage
         EnsureResources();
         UpdateResponsiveLayout(Width);
         UpdateActiveSceneContent();
+        if (PerformanceSwitch.IsToggled) _performance.Start(Dispatcher, ActiveRenderer);
     }
 
     protected override void OnDisappearing()
     {
         ObserveWindow(null);
+        _performance.Stop();
         _pageActive = false;
         _lifecycleRevision++;
         CancelAllInteractions();
@@ -157,6 +163,7 @@ public partial class MainPage : ContentPage
         SpreadPageView.IsVisible = scene == ShowcaseScene.Spread;
         ContentPageView.IsVisible = scene == ShowcaseScene.Content;
         BacksidePageView.IsVisible = scene == ShowcaseScene.Backside;
+        _performance.Attach(ActiveRenderer);
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
         BacksideOptions.IsVisible = scene == ShowcaseScene.Backside;
         AnchorOptions.IsVisible = scene is not ShowcaseScene.Spread;
@@ -204,7 +211,7 @@ public partial class MainPage : ContentPage
     private void OnNextClicked(object? sender, EventArgs e) =>
         RequestTurn(PageTurnDirection.Forward);
 
-    private void RequestTurn(PageTurnDirection direction)
+    private bool RequestTurn(PageTurnDirection direction)
     {
         StatusLabel.Text = "Turning";
         PreviousButton.IsEnabled = false;
@@ -225,7 +232,124 @@ public partial class MainPage : ContentPage
             StatusLabel.Text = "Not available";
             UpdateNavigationButtons();
         }
+
+        return started;
     }
+
+    private PageTurnView ActiveRenderer => _scene switch
+    {
+        ShowcaseScene.Spread => SpreadPageView.Overlay,
+        ShowcaseScene.Content => ContentPageView.Renderer,
+        ShowcaseScene.Backside => BacksidePageView.Renderer,
+        _ => SinglePageView,
+    };
+
+    private void OnPerformanceToggled(object? sender, ToggledEventArgs e)
+    {
+        PerformanceOverlay.IsVisible = e.Value;
+        ScriptedTurnsButton.IsVisible = e.Value;
+        if (!e.Value)
+        {
+            _performance.Stop();
+            return;
+        }
+
+        PerformanceRunLabel.IsVisible = false;
+        if (_pageActive) _performance.Start(Dispatcher, ActiveRenderer);
+        UpdatePerformanceOverlay();
+    }
+
+    private void UpdatePerformanceOverlay()
+    {
+        if (PerformanceOverlay.IsVisible) PerformanceMetricsLabel.Text = _performance.Describe();
+    }
+
+    private async void OnScriptedTurnsClicked(object? sender, EventArgs e)
+    {
+        if (_scriptedTurnsRunning) return;
+        _scriptedTurnsRunning = true;
+        ScriptedTurnsButton.IsEnabled = false;
+        try
+        {
+            await RunScriptedTurnsAsync(20);
+        }
+        catch (Exception ex)
+        {
+            if (_pageActive) PerformanceRunLabel.Text = $"Run failed: {ex.Message}";
+        }
+        finally
+        {
+            _scriptedTurnsRunning = false;
+            ScriptedTurnsButton.IsEnabled = true;
+        }
+    }
+
+    // Programmatic turns back to back through the same command path as the
+    // Previous/Next buttons. Turns forward until the last page, then back.
+    private async Task RunScriptedTurnsAsync(int turns)
+    {
+        var lifecycle = _lifecycleRevision;
+        var sceneRevision = _sceneRevision;
+        var target = ActiveRenderer;
+        var direction = PageTurnDirection.Forward;
+        var completed = 0;
+        PerformanceRunLabel.IsVisible = true;
+        PerformanceRunLabel.Text = $"Running {turns} turns…";
+        _performance.Reset();
+        var watch = Stopwatch.StartNew();
+        for (var turn = 0; turn < turns && IsCurrent(); turn++)
+        {
+            if (AtBoundary(direction))
+            {
+                direction = direction == PageTurnDirection.Forward ? PageTurnDirection.Backward : PageTurnDirection.Forward;
+            }
+
+            // Live scenes may still be capturing the destination page.
+            var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 3);
+            var started = false;
+            while (IsCurrent() && !(started = RequestTurn(direction)) && Stopwatch.GetTimestamp() < deadline)
+            {
+                await Task.Delay(16);
+            }
+
+            if (!started) break;
+            deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 5);
+            while (IsCurrent() && target.Controller.Snapshot.State != PageTurnState.Idle && Stopwatch.GetTimestamp() < deadline)
+            {
+                await Task.Delay(8);
+            }
+
+            if (target.Controller.Snapshot.State != PageTurnState.Idle) break;
+            completed++;
+        }
+
+        watch.Stop();
+        if (!IsCurrent())
+        {
+            if (_pageActive) PerformanceRunLabel.Text = "Run stopped: scene changed";
+            return;
+        }
+
+        var snapshot = target.PerformanceSnapshot;
+        PerformanceRunLabel.Text = string.Format(
+            CultureInfo.InvariantCulture,
+            "Run: {0}/{1} turns in {2:F1} s, {3:N0} frames{4}Frame ms: {5:F1} avg, {6:F1} worst",
+            completed,
+            turns,
+            watch.Elapsed.TotalSeconds,
+            snapshot.FrameCount,
+            Environment.NewLine,
+            snapshot.AverageFrameMilliseconds,
+            _performance.WorstFrameMilliseconds);
+        UpdatePerformanceOverlay();
+
+        bool IsCurrent() => _pageActive && lifecycle == _lifecycleRevision && sceneRevision == _sceneRevision
+            && ReferenceEquals(target, ActiveRenderer);
+    }
+
+    private bool AtBoundary(PageTurnDirection direction) => _scene == ShowcaseScene.Spread
+        ? direction == PageTurnDirection.Forward ? !_spreadNavigation.CanTurnForward : !_spreadNavigation.CanTurnBackward
+        : direction == PageTurnDirection.Forward ? !_navigation[_scene].CanTurnForward : !_navigation[_scene].CanTurnBackward;
 
     private void OnPageTurnCompleted(object? sender, PageTurnCompletedEventArgs args)
     {

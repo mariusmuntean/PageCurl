@@ -112,6 +112,13 @@ page aspect ratio, asymmetric wrapper padding and managed/native dimensions; liv
 counter/action bounds and captured action pixels. This checks
 native layout under changing constraints; it does not synthesize OS window resizing.
 
+The demo's performance overlay is off by default and leaves diagnostics
+disabled. Enabled, it follows the visible scene's renderer and restores each
+renderer's diagnostics when it moves on or is switched off. Its scripted run
+must complete 20 programmatic turns through the Previous/Next command path
+(forward to the last page, back, forward again) and report frame times; the
+fixture logs `PERF_SCRIPTED_RUN` for reference, not as a device result.
+
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.
 Video paused before handler attachment must remain paused after native loading,

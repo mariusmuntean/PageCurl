@@ -62,8 +62,25 @@ above) agreed within 5% everywhere. Treat differences under about 7% on the
 24 by 32 and render scenarios as noise on a loaded machine; rerun with
 `--symmetric` before drawing conclusions.
 
-## Not yet recorded
+## Device numbers (maintainer)
 
-Device numbers (a recent iPhone, a mid-range Android device and a Mac) come
-from the S6 demo overlay and are recorded by the maintainer. Until then, G4,
-R6 and X1 remain gated.
+Not yet recorded. G4, R6 and X1 stay gated until this table holds completed
+runs on a recent iPhone, a mid-range Android device and a Mac.
+
+Procedure, per device, with a Release build of the demo:
+
+1. Open Options and enable **Performance overlay**.
+2. On the Single scene at page 1, tap **Turn 20 pages** and wait for the
+   run line. Repeat twice more without restarting the app.
+3. Record the three runs' average and worst frame ms, frames, max
+   allocation per frame and last active vertices from the overlay.
+4. Repeat on the Spread scene (start at the first spread).
+
+| Device | OS | Scene | Avg ms (3 runs) | Worst ms (3 runs) | Frames | Max alloc B | Vertices |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| | | Single | | | | | |
+| | | Spread | | | | | |
+
+For reference only (not a device result): the Mac Catalyst native fixture
+on the M1 Pro above logged `Run: 20/20 turns in 11.2 s, 652 frames, Frame
+ms: 5.1 avg, 8.0 worst`, max allocation 264 B per frame, under load.
