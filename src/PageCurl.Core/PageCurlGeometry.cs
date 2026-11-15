@@ -6,7 +6,7 @@ namespace PageCurl.Core;
 /// <summary>Builds a reusable, shaded developable page curl mesh.</summary>
 [SuppressMessage("Naming", "CA1720", Justification =
     "Existing pointer parameters describe input coordinates and retain named-argument compatibility.")]
-public static class PageCurlGeometry
+public static partial class PageCurlGeometry
 {
     private const float Epsilon = 0.0001f;
 
@@ -910,17 +910,22 @@ public static class PageCurlGeometry
 
     private static void WriteFlatPage(PageMeshBuffer buffer, Vector2 pageSize)
     {
+        WriteFlatQuad(buffer.FrontVertices, pageSize);
+        buffer.FrontVertexCount = 6;
+        buffer.BackVertexCount = 0;
+    }
+
+    private static void WriteFlatQuad(MeshVertex[] target, Vector2 pageSize)
+    {
         var safePageSize = IsValidPageSize(pageSize) ? pageSize : Vector2.Zero;
         var bottomRight = new Vector2(safePageSize.X, safePageSize.Y);
         var bottomLeft = new Vector2(0, safePageSize.Y);
-        buffer.FrontVertices[0] = new(new Vector2(0, 0), new(0, 0), 1, 0);
-        buffer.FrontVertices[1] = new(new Vector2(safePageSize.X, 0), new(1, 0), 1, 0);
-        buffer.FrontVertices[2] = new(bottomLeft, new(0, 1), 1, 0);
-        buffer.FrontVertices[3] = new(bottomLeft, new(0, 1), 1, 0);
-        buffer.FrontVertices[4] = new(new Vector2(safePageSize.X, 0), new(1, 0), 1, 0);
-        buffer.FrontVertices[5] = new(bottomRight, new(1, 1), 1, 0);
-        buffer.FrontVertexCount = 6;
-        buffer.BackVertexCount = 0;
+        target[0] = new(new Vector2(0, 0), new(0, 0), 1, 0);
+        target[1] = new(new Vector2(safePageSize.X, 0), new(1, 0), 1, 0);
+        target[2] = new(bottomLeft, new(0, 1), 1, 0);
+        target[3] = new(bottomLeft, new(0, 1), 1, 0);
+        target[4] = new(new Vector2(safePageSize.X, 0), new(1, 0), 1, 0);
+        target[5] = new(bottomRight, new(1, 1), 1, 0);
     }
 
     private static bool IsValidPageSize(Vector2 value) =>

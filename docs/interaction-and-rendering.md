@@ -72,6 +72,15 @@ so the nearer underside covers the front during a deep curl. Extra clipping
 storage grows with rows plus columns rather than with every cell; only cells
 crossed by the straight facing seam need additional vertices.
 
+The adaptive strip mesh (`PageCurlGeometry.BuildAdaptive`, single-page edge
+turns) bounds texture error instead of cell count: no rendered point of a bend
+chord samples the page more than 0.01 page units from its exact material point.
+Near the tangent the sheet is seen edge-on, so a small screen error moves the
+sampled texture a long way; the steps are finest there and grow away from it.
+At most 96 steps are used on each side of the tangent; when a very large page
+or radius would need more, the tolerance is loosened until the steps fit. On a
+1170 by 1560 page this gives about 1.2k vertices instead of 25k.
+
 `PageAspectLayout.Fit` uses width divided by height. Pass a positive explicit
 ratio, `0` for intrinsic content size, or let the `0.75` fallback apply when no
 intrinsic size exists.

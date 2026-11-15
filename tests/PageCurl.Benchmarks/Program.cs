@@ -103,6 +103,19 @@ internal static class Program
         yield return VerticesScenario("skvertices copy 24x32", grid24);
         yield return DragScenario();
         yield return SettleScenario();
+        yield return AdaptiveBuildScenario("build adaptive edge", PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f));
+        yield return AdaptiveBuildScenario("build adaptive edge straight", PageAnchor.Left, new(w, h * 0.5f), new(w * 0.5f, h * 0.5f));
+        yield return RenderScenario("render adaptive edge", grid64, false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), adaptive: true);
+    }
+
+    private static Scenario AdaptiveBuildScenario(string name, PageAnchor anchor, Vector2 grab, Vector2 pointer)
+    {
+        var options = new PageCurlOptions();
+        var buffer = new PageAdaptiveMeshBuffer();
+        var pose = Pose(options, anchor, grab, pointer, out _);
+        PageCurlGeometry.BuildAdaptive(buffer, PageSize, pose, options);
+        var detail = $"vertices={buffer.FrontVertexCount + buffer.BackVertexCount} capacity={buffer.FrontVertices.Length}";
+        return new Scenario(name, 200, () => PageCurlGeometry.BuildAdaptive(buffer, PageSize, pose, options), detail);
     }
 
     private static CurlPose Pose(PageCurlOptions options, PageAnchor anchor, Vector2 grab, Vector2 pointer, out PageTurnSnapshot snapshot)
@@ -124,10 +137,10 @@ internal static class Program
         return new Scenario(name, 200, () => PageCurlGeometry.Build(buffer, PageSize, pose, options), detail);
     }
 
-    private static Scenario RenderScenario(string name, PageCurlOptions mesh, bool spread, PageAnchor? anchor, Vector2 grab, Vector2 pointer)
+    private static Scenario RenderScenario(string name, PageCurlOptions mesh, bool spread, PageAnchor? anchor, Vector2 grab, Vector2 pointer, bool adaptive = false)
     {
         var options = new PageCurlOptions { MeshColumns = mesh.MeshColumns, MeshRows = mesh.MeshRows, TurnAcrossHinge = spread };
-        var renderer = new PageCurlRenderer(options);
+        var renderer = new PageCurlRenderer(options, adaptive);
         var canvasWidth = spread ? (int)PageSize.X * 2 : (int)PageSize.X;
         var viewport = new PageViewportRect(new Vector2(spread ? PageSize.X : 0, 0), PageSize);
         var surface = SKSurface.Create(new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul));
@@ -141,7 +154,9 @@ internal static class Program
         renderer.Render(surface.Canvas, null, in frame);
         var detail = anchor is null
             ? "idle"
-            : $"vertices={renderer.MeshBuffer.FrontVertexCount + renderer.MeshBuffer.BackVertexCount}";
+            : renderer.LastFrameUsedAdaptiveMesh
+                ? $"vertices={renderer.AdaptiveMeshBuffer!.FrontVertexCount + renderer.AdaptiveMeshBuffer.BackVertexCount} (adaptive)"
+                : $"vertices={renderer.MeshBuffer.FrontVertexCount + renderer.MeshBuffer.BackVertexCount}";
         return new Scenario(
             name,
             anchor is null ? 40 : 10,

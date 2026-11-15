@@ -26,6 +26,7 @@ internal sealed class PageCurlRenderer
     private static readonly SKSamplingOptions ImageSampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
     private readonly PageCurlOptions _options;
     private readonly PageMeshBuffer _meshBuffer;
+    private readonly PageAdaptiveMeshBuffer? _adaptiveMeshBuffer;
     private SKPaint? _frontPaint;
     private SKPaint? _backPaint;
     private SKPaint? _imagePaint;
@@ -44,20 +45,40 @@ internal sealed class PageCurlRenderer
     private int _previousBackVertexCount;
 
     public PageCurlRenderer(PageCurlOptions options)
+        : this(options, useAdaptiveMesh: false)
+    {
+    }
+
+    /// <summary>
+    /// Internal switch for comparing tessellations. With
+    /// <paramref name="useAdaptiveMesh"/>, single-page edge turns use
+    /// <see cref="PageCurlGeometry.BuildAdaptive"/>; other turns keep the grid.
+    /// The shipped views use the grid.
+    /// </summary>
+    internal PageCurlRenderer(PageCurlOptions options, bool useAdaptiveMesh)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _meshBuffer = new PageMeshBuffer(options);
-        _frontPoints = new SKPoint[_meshBuffer.FrontVertices.Length];
-        _frontTexturePoints = new SKPoint[_meshBuffer.FrontVertices.Length];
-        _frontColors = new SKColor[_meshBuffer.FrontVertices.Length];
-        _backPoints = new SKPoint[_meshBuffer.BackVertices.Length];
-        _backTexturePoints = new SKPoint[_meshBuffer.BackVertices.Length];
-        _backColors = new SKColor[_meshBuffer.BackVertices.Length];
+        _adaptiveMeshBuffer = useAdaptiveMesh ? new PageAdaptiveMeshBuffer() : null;
+        var frontCapacity = Math.Max(_meshBuffer.FrontVertices.Length, _adaptiveMeshBuffer?.FrontVertices.Length ?? 0);
+        var backCapacity = Math.Max(_meshBuffer.BackVertices.Length, _adaptiveMeshBuffer?.BackVertices.Length ?? 0);
+        _frontPoints = new SKPoint[frontCapacity];
+        _frontTexturePoints = new SKPoint[frontCapacity];
+        _frontColors = new SKColor[frontCapacity];
+        _backPoints = new SKPoint[backCapacity];
+        _backTexturePoints = new SKPoint[backCapacity];
+        _backColors = new SKColor[backCapacity];
         EnsureResources();
     }
 
     public PageMeshBuffer MeshBuffer => _meshBuffer;
+
+    /// <summary>The adaptive buffer, when the internal switch is on.</summary>
+    internal PageAdaptiveMeshBuffer? AdaptiveMeshBuffer => _adaptiveMeshBuffer;
+
+    /// <summary>Whether the last active frame was drawn from the adaptive buffer.</summary>
+    internal bool LastFrameUsedAdaptiveMesh { get; private set; }
 
     /// <summary>
     /// Draws a frame. <paramref name="context"/> is the surface's GPU context,
@@ -84,12 +105,34 @@ internal sealed class PageCurlRenderer
             return;
         }
 
-        PageCurlGeometry.Build(_meshBuffer, pageSize, frame.Pose, _options);
+        MeshVertex[] frontVertices;
+        int frontVertexCount;
+        MeshVertex[] backVertices;
+        int backVertexCount;
+        if (_adaptiveMeshBuffer is not null && !_options.TurnAcrossHinge && !frame.Pose.LockedAnchor.IsCorner())
+        {
+            PageCurlGeometry.BuildAdaptive(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
+            frontVertices = _adaptiveMeshBuffer.FrontVertices;
+            frontVertexCount = _adaptiveMeshBuffer.FrontVertexCount;
+            backVertices = _adaptiveMeshBuffer.BackVertices;
+            backVertexCount = _adaptiveMeshBuffer.BackVertexCount;
+            LastFrameUsedAdaptiveMesh = true;
+        }
+        else
+        {
+            PageCurlGeometry.Build(_meshBuffer, pageSize, frame.Pose, _options);
+            frontVertices = _meshBuffer.FrontVertices;
+            frontVertexCount = _meshBuffer.FrontVertexCount;
+            backVertices = _meshBuffer.BackVertices;
+            backVertexCount = _meshBuffer.BackVertexCount;
+            LastFrameUsedAdaptiveMesh = false;
+        }
+
         var offset = new SKPoint(viewport.Origin.X, viewport.Origin.Y);
         DrawMesh(
             canvas,
-            _meshBuffer.FrontVertices,
-            _meshBuffer.FrontVertexCount,
+            frontVertices,
+            frontVertexCount,
             frame.FrontImage,
             PageBacksideMode.CustomContent,
             1,
@@ -111,8 +154,8 @@ internal sealed class PageCurlRenderer
         };
         DrawMesh(
             canvas,
-            _meshBuffer.BackVertices,
-            _meshBuffer.BackVertexCount,
+            backVertices,
+            backVertexCount,
             backsideImage,
             frame.BacksideMode,
             frame.BacksideDimFactor,

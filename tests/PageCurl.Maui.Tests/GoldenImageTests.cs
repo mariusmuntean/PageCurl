@@ -86,6 +86,30 @@ internal static class GoldenImageTests
             failures.Add($"{goldenCase.Name}: {comparison.Failure}");
         }
 
+        // Adaptive strip meshes of single-page edge turns must reproduce the
+        // grid references within the same tolerance; no separate references.
+        var adaptiveCases = 0;
+        foreach (var goldenCase in cases)
+        {
+            if (goldenCase.Grab is null || goldenCase.TurnAcrossHinge || goldenCase.Anchor.IsCorner()) continue;
+            adaptiveCases++;
+            using var result = Render(goldenCase, images, adaptive: true);
+            using var reference = SKBitmap.Decode(Path.Combine(referenceDirectory, goldenCase.Name + ".png"));
+            if (reference is null) continue; // Reported as missing by the grid pass.
+            var comparison = Compare(reference, result.Frame, result.Silhouette);
+            if (comparison.Failure is null) continue;
+
+            Directory.CreateDirectory(failureDirectory);
+            WritePng(result.Frame, Path.Combine(failureDirectory, goldenCase.Name + ".adaptive.actual.png"));
+            if (comparison.Diff is not null)
+            {
+                WritePng(comparison.Diff, Path.Combine(failureDirectory, goldenCase.Name + ".adaptive.diff.png"));
+                comparison.Diff.Dispose();
+            }
+
+            failures.Add($"{goldenCase.Name} (adaptive): {comparison.Failure}");
+        }
+
         if (failures.Count > 0)
         {
             throw new InvalidOperationException(
@@ -93,7 +117,8 @@ internal static class GoldenImageTests
                 + string.Join(Environment.NewLine, failures));
         }
 
-        Console.WriteLine($"GOLDEN cases={cases.Count} tolerance={ChannelTolerance} radius={NeighbourhoodRadius}px band={SilhouetteBand}px");
+        TestAssert.True(adaptiveCases >= 20, $"Only {adaptiveCases} golden cases exercised adaptive meshes.");
+        Console.WriteLine($"GOLDEN cases={cases.Count} adaptive={adaptiveCases} tolerance={ChannelTolerance} radius={NeighbourhoodRadius}px band={SilhouetteBand}px");
     }
 
     private static void Regenerate(
@@ -192,10 +217,10 @@ internal static class GoldenImageTests
         return cases;
     }
 
-    private static RenderResult Render(GoldenCase goldenCase, GoldenPageImages images)
+    private static RenderResult Render(GoldenCase goldenCase, GoldenPageImages images, bool adaptive = false)
     {
         var options = new PageCurlOptions { TurnAcrossHinge = goldenCase.TurnAcrossHinge };
-        var renderer = new PageCurlRenderer(options);
+        var renderer = new PageCurlRenderer(options, adaptive);
         var controller = new PageTurnController(options);
         var pageSize = goldenCase.Viewport.Size;
         if (goldenCase.Grab is { } grab)
@@ -233,23 +258,43 @@ internal static class GoldenImageTests
         renderer.Render(surface.Canvas, null, in frame);
         var bitmap = new SKBitmap(info);
         TestAssert.True(surface.ReadPixels(info, bitmap.GetPixels(), info.RowBytes, 0, 0));
-        var silhouette = snapshot.State == PageTurnState.Idle
-            ? null
-            : RenderSilhouette(info, renderer.MeshBuffer, goldenCase.Viewport.Origin);
+        TestAssert.True(
+            renderer.LastFrameUsedAdaptiveMesh == (adaptive && snapshot.State != PageTurnState.Idle),
+            $"{goldenCase.Name}: adaptive={adaptive} but the renderer used {(renderer.LastFrameUsedAdaptiveMesh ? "adaptive" : "grid")}.");
+        bool[]? silhouette = null;
+        if (snapshot.State != PageTurnState.Idle)
+        {
+            silhouette = renderer.LastFrameUsedAdaptiveMesh
+                ? RenderSilhouette(info,
+                    renderer.AdaptiveMeshBuffer!.FrontVertices, renderer.AdaptiveMeshBuffer.FrontVertexCount,
+                    renderer.AdaptiveMeshBuffer.BackVertices, renderer.AdaptiveMeshBuffer.BackVertexCount,
+                    goldenCase.Viewport.Origin)
+                : RenderSilhouette(info,
+                    renderer.MeshBuffer.FrontVertices, renderer.MeshBuffer.FrontVertexCount,
+                    renderer.MeshBuffer.BackVertices, renderer.MeshBuffer.BackVertexCount,
+                    goldenCase.Viewport.Origin);
+        }
+
         renderer.ReleaseResources();
         return new RenderResult(bitmap, silhouette);
     }
 
     // Rasterizes both mesh streams as opaque white without antialiasing; its
     // boundaries locate the sheet silhouette independently of the texture.
-    private static bool[]? RenderSilhouette(SKImageInfo info, PageMeshBuffer buffer, Vector2 offset)
+    private static bool[]? RenderSilhouette(
+        SKImageInfo info,
+        MeshVertex[] frontVertices,
+        int frontCount,
+        MeshVertex[] backVertices,
+        int backCount,
+        Vector2 offset)
     {
         var maskInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(maskInfo);
         surface.Canvas.Clear(SKColors.Black);
         using var paint = new SKPaint { Color = SKColors.White, IsAntialias = false };
-        DrawSolid(surface.Canvas, buffer.FrontVertices, buffer.FrontVertexCount, offset, paint);
-        DrawSolid(surface.Canvas, buffer.BackVertices, buffer.BackVertexCount, offset, paint);
+        DrawSolid(surface.Canvas, frontVertices, frontCount, offset, paint);
+        DrawSolid(surface.Canvas, backVertices, backCount, offset, paint);
         using var mask = new SKBitmap(maskInfo);
         TestAssert.True(surface.ReadPixels(maskInfo, mask.GetPixels(), maskInfo.RowBytes, 0, 0));
         var covered = new bool[info.Width * info.Height];

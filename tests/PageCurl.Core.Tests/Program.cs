@@ -9,6 +9,7 @@ internal static class Program
             (nameof(PageTurnControllerTests), PageTurnControllerTests.RunAll),
             (nameof(PageCurlGeometryTests), PageCurlGeometryTests.RunAll),
             (nameof(PageCurlMappingTests), PageCurlMappingTests.RunAll),
+            (nameof(PageCurlAdaptiveMeshTests), PageCurlAdaptiveMeshTests.RunAll),
             (nameof(PageEdgeTests), PageEdgeTests.RunAll),
             (nameof(PageTurnPointerCaptureTests), PageTurnPointerCaptureTests.RunAll),
             (nameof(PageNavigationStateTests), PageNavigationStateTests.RunAll),

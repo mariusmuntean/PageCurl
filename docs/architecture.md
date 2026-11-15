@@ -28,6 +28,19 @@ tangent, classifies cone triangles by surface orientation, and sorts each
 stream by depth. The renderer draws the destination page, then the outgoing
 page front and turned underside.
 
+`PageCurlGeometry.BuildAdaptive` is a second, additive tessellation for
+single-page edge turns. It writes `PageAdaptiveMeshBuffer`, a fixed-capacity
+buffer independent of `MeshColumns` and `MeshRows`. Because the cylinder
+mapping depends only on a point's projection onto the pull direction, the page
+is cut into strips parallel to the curl axis: at the curl start, at bend steps
+that get finer towards the front/back tangent, exactly at the tangent and at
+the end of the half turn. Each strip is the page rectangle clipped by two
+parallel lines and fan-triangulated; every vertex comes from the reference
+mapping, and strips are emitted far to near, so no sort is needed. Spreads and
+pinned corners are not covered yet and throw `NotSupportedException`. The
+shipped views still use `Build`; `PageCurlRenderer` has an internal switch,
+used only by tests and benchmarks, that draws adaptive meshes.
+
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or
 navigation semantics.

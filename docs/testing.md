@@ -63,6 +63,14 @@ Renderer checks draw idle and active frames onto a CPU raster canvas, keep
 caller images alive through resource release, and bound warmed frame
 allocations to Skia's per-draw vertex wrappers.
 
+Adaptive strip meshes have their own property group over about 1,600
+generated edge poses, including 16 by 12 and 20000 by 30000 pages: every
+vertex equals the reference mapping, the front/back split lies on the tangent,
+material triangles tile the page exactly once and shared cut points are
+bit-identical (no cracks), projected area matches the grid, overlapping
+triangles are emitted far to near, vertex counts stay at least ten times below
+the 64 by 64 grid, and building allocates nothing.
+
 Golden-image checks render the renderer onto a CPU raster surface for 31
 fixed poses: each edge anchor at progress 0.1, 0.35, 0.6 and 0.9, diagonal
 and automatic-corner pulls, the four pinned corners, spread turns forward and
@@ -81,7 +89,9 @@ shift and a backside dim change fail. Failures write `*.actual.png` and
 them. Regenerate references only deliberately with
 `bash tools/regenerate-goldens.sh`, review every changed image, and commit
 them separately. Regeneration exits nonzero and is byte-reproducible on the
-same machine. On the CPU raster path a `SolidColor` backside renders black
+same machine. A second pass renders the 23 single-page edge cases with
+adaptive strip meshes and compares them against the same references and
+tolerance; there are no separate adaptive references. On the CPU raster path a `SolidColor` backside renders black
 because vertex colors modulate the black paint when no shader is set; the
 references record this current behavior.
 

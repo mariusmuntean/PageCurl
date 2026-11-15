@@ -30,7 +30,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | S4 | 0 Safety net | Geometry reference mapping and property tests | S1 | done 698d22e |
 | S5 | 0 Safety net | Committed benchmark harness and recorded baseline | S2 | done 74f9d85 |
 | S6 | 0 Safety net | Demo performance overlay (device baseline capture) | S5 | done f51bc61 (not device-verified) |
-| G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | todo |
+| G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | in progress |
 | G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | todo |
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | todo |
 | G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | todo — **Gate** |
