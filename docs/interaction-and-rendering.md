@@ -58,7 +58,9 @@ rotation around the spine. The bend stays outside the attached edge. The radius
 never drops below six percent of the shorter page
 dimension, which keeps the curl round instead of forming a crease.
 
-The selected hinge stays stationary. When a drag exceeds the reachable curl,
+The selected hinge stays stationary. A single-page pull nearly parallel to the
+hinge can leave the grab behind it along the pull; the fold then starts at the
+hinge, so only the material beyond it bends. When a drag exceeds the reachable curl,
 the mapping remains bounded instead of stretching the page. Near the turn
 endpoints, the preferred radius relaxes toward a flat sheet.
 

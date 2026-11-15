@@ -108,13 +108,11 @@ internal static class PageCurlMappingTests
             }
 
             var (start, end) = HingeEndpoints(poseCase.Pose.HingeEdge);
-            // Known limitation, recorded rather than asserted: when a single-page
-            // pull runs nearly parallel to the hinge, the grab projects behind
-            // it, the available arc is zero and the fold reaches the hinge.
+            // Single-page pulls nearly parallel to the hinge make the grab
+            // project behind it; the fold must still stop at the hinge.
             if (!poseCase.Options.TurnAcrossHinge && GrabIsBehindHinge(poseCase.Pose, start, end))
             {
                 behindHinge++;
-                continue;
             }
 
             for (var step = 0; step <= 16; step++)
@@ -127,12 +125,13 @@ internal static class PageCurlMappingTests
             }
         }
 
-        TestAssert.True(behindHinge * 10 < cases.Count, $"Too many poses pull behind the hinge: {behindHinge}.");
-        Console.WriteLine($"MAPPING hinge-stationary poses={cases.Count - behindHinge} pull-behind-hinge (excluded, known)={behindHinge}");
+        // Keep the generator covering the near-parallel case.
+        TestAssert.True(behindHinge > 0, "No generated pose pulls behind the hinge.");
+        Console.WriteLine($"MAPPING hinge-stationary poses={cases.Count} including pull-behind-hinge={behindHinge}");
     }
 
-    // Mirrors Build's arc limit: the grab must project beyond the hinge along
-    // the pull, or no arc length is available to the cylinder.
+    // Mirrors Build's arc limit: when the grab does not project beyond the
+    // hinge along the pull, no arc length is available to the cylinder.
     private static bool GrabIsBehindHinge(CurlPose pose, Vector2 hingeStart, Vector2 hingeEnd)
     {
         var drag = pose.DragStart - pose.Position;

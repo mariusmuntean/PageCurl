@@ -226,6 +226,13 @@ public static class PageCurlGeometry
             radius = FitRadiusToTravel(maximumArcLength, requestedTravel, radius, minimumRadius);
             var arcLength = MathF.Min(SolveArcLength(requestedTravel, radius), maximumArcLength);
             curlStart = grabProjection - arcLength;
+            // A pull nearly parallel to the hinge can put the grab behind it,
+            // leaving no arc. Start the fold at the hinge so it never bends;
+            // this meets the limit of poses with the grab just in front.
+            if (grabProjection < hingeProjection)
+            {
+                curlStart = hingeProjection;
+            }
         }
 
         return new CurlMapping
