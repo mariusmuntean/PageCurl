@@ -29,6 +29,19 @@ UV/shade ranges, front/back orientation, tangent seams, underside lighting,
 cross-spine travel and reflected landing. Warmed controller, cylinder, cone and
 spread loops require zero managed allocations and bounded reusable buffers.
 
+`PageCurlGeometry.Build` maps every mesh vertex through one internal reference
+function that maps a material point to position, depth, shade and facing.
+Property tests over about 950 generated edge, corner and spread poses (64 by 64,
+24 by 32 and 7 by 5 meshes, drag and settle) require grid vertices to equal
+that mapping bit for bit, every emitted vertex (including tangent-seam
+vertices) to lie on it with the front/back split at the tangent, hinge points
+and cone apexes to stay put, and straight material segments to keep their
+length on the bent surface. Known limitation: when a single-page pull runs
+nearly parallel to the hinge (for example a right-edge grab dragged mostly
+down), the grab projects behind the hinge, no arc length remains and the fold
+reaches the hinge. Those poses (about 3%) are counted and excluded from the
+hinge check rather than asserted.
+
 The neutral MAUI runner checks property validation before publication, wrapper
 forwarding, immediate reduced-motion cancellation, snapshot generations,
 last-good-frame retention, and stale-result disposal. It protects independently

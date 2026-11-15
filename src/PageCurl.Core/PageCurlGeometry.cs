@@ -110,6 +110,54 @@ public static class PageCurlGeometry
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
 
+        var mapping = PrepareMappingCore(pageSize, pose, options);
+        switch (mapping.Kind)
+        {
+            case CurlMappingKind.Cone:
+                BuildCornerCone(buffer, in mapping);
+                return;
+            case CurlMappingKind.Cylinder:
+                BuildCylinder(buffer, in mapping);
+                return;
+            default:
+                WriteFlatPage(buffer, pageSize);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Prepares the reference mapping of material page points for one pose.
+    /// <see cref="Build"/> uses the same mapping for every mesh vertex.
+    /// </summary>
+    internal static CurlMapping PrepareMapping(Vector2 pageSize, CurlPose pose, PageCurlOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        return PrepareMappingCore(pageSize, pose, options);
+    }
+
+    /// <summary>
+    /// Maps one material point, in page coordinates, to its rendered position,
+    /// depth, clamped shade and facing. Facing is positive on the front, negative
+    /// on the underside, and zero for cones, whose triangles are classified by
+    /// surface orientation instead.
+    /// </summary>
+    internal static MappedPoint MapPoint(in CurlMapping mapping, Vector2 source)
+    {
+        switch (mapping.Kind)
+        {
+            case CurlMappingKind.Cylinder:
+                var point = MapCylinderSurface(in mapping, source);
+                return mapping.TurnAcrossHinge ? RotateAcrossHinge(in mapping, point) : point;
+            case CurlMappingKind.Cone:
+                return MapCone(in mapping, source);
+            default:
+                return new MappedPoint(source, 0, 1, 1);
+        }
+    }
+
+    private static CurlMapping PrepareMappingCore(Vector2 pageSize, CurlPose pose, PageCurlOptions options)
+    {
         if (!IsValidPageSize(pageSize)
             || !pose.IsActive
             || !IsFinite(pose.Position)
@@ -120,14 +168,12 @@ public static class PageCurlGeometry
             || !float.IsFinite(pose.Radius)
             || pose.Radius <= Epsilon)
         {
-            WriteFlatPage(buffer, pageSize);
-            return;
+            return CurlMapping.Flat(pageSize);
         }
 
         if (pose.LockedAnchor.IsCorner())
         {
-            BuildCornerCone(buffer, pageSize, pose);
-            return;
+            return PrepareCone(pageSize, pose);
         }
 
         var freeEdge = ResolveFreeEdge(pose.HingeEdge, pose.FreeEdge, pose.TurnDirection);
@@ -181,7 +227,121 @@ public static class PageCurlGeometry
             var arcLength = MathF.Min(SolveArcLength(requestedTravel, radius), maximumArcLength);
             curlStart = grabProjection - arcLength;
         }
-        var curlLength = MathF.PI * radius;
+
+        return new CurlMapping
+        {
+            Kind = CurlMappingKind.Cylinder,
+            PageSize = pageSize,
+            Direction = direction,
+            Axis = axis,
+            CurlStart = curlStart,
+            Radius = radius,
+            CurlLength = MathF.PI * radius,
+            TangentAngle = tangentAngle,
+            FacingSign = facingSign,
+            TurnAcrossHinge = options.TurnAcrossHinge,
+            FreeEdge = freeEdge,
+            HingeCosine = MathF.Cos(hingeRotation),
+            HingeSine = MathF.Sin(hingeRotation),
+        };
+    }
+
+    private static CurlMapping PrepareCone(Vector2 pageSize, CurlPose pose)
+    {
+        const float minimumConeSine = 0.08f;
+        var apex = pose.LockedAnchor.GetPosition(pageSize);
+        var grabSource = pose.HasDragStart && IsFinite(pose.DragStart)
+            ? pose.DragStart
+            : OppositeCorner(pose.LockedAnchor, pageSize);
+        var grabVector = grabSource - apex;
+        var grabLength = grabVector.Length();
+        if (grabLength <= Epsilon)
+        {
+            return CurlMapping.Flat(pageSize);
+        }
+
+        var pointerVector = pose.Position - apex;
+        var pointerLength = pointerVector.Length();
+        var baseDirection = pointerLength > Epsilon
+            ? pointerVector / pointerLength
+            : SafeConeDirection(pose.Direction, grabVector);
+        var coneSine = Math.Clamp(pointerLength / grabLength, minimumConeSine, 1f);
+        return new CurlMapping
+        {
+            Kind = CurlMappingKind.Cone,
+            PageSize = pageSize,
+            Anchor = pose.LockedAnchor,
+            Apex = apex,
+            GrabVector = grabVector,
+            BaseDirection = baseDirection,
+            ConeSine = coneSine,
+            ConeCosine = MathF.Sqrt(MathF.Max(0, 1f - (coneSine * coneSine))),
+        };
+    }
+
+    // The unrotated developable cylinder. Spread turns apply RotateAcrossHinge
+    // afterwards, so seam intersections are found before the rigid rotation.
+    private static MappedPoint MapCylinderSurface(in CurlMapping mapping, Vector2 source)
+    {
+        var curlStart = mapping.CurlStart;
+        var radius = mapping.Radius;
+        var sourceProjection = Vector2.Dot(source, mapping.Direction);
+        var axisProjection = Vector2.Dot(source, mapping.Axis);
+        var distanceIntoCurl = sourceProjection - curlStart;
+        var transformedProjection = sourceProjection;
+        var depth = 0f;
+        var shade = 1f;
+        var facing = mapping.FacingSign * (curlStart + radius * mapping.TangentAngle - sourceProjection);
+
+        if (distanceIntoCurl >= mapping.CurlLength)
+        {
+            transformedProjection = curlStart - (distanceIntoCurl - mapping.CurlLength);
+            depth = radius * 2f;
+            shade = ComputeCylinderShade(MathF.PI);
+        }
+        else if (distanceIntoCurl > 0)
+        {
+            var theta = distanceIntoCurl / radius;
+            transformedProjection = curlStart + (radius * MathF.Sin(theta));
+            depth = radius - (radius * MathF.Cos(theta));
+            shade = ComputeCylinderShade(theta);
+        }
+
+        var world = (mapping.Direction * transformedProjection) + (mapping.Axis * axisProjection);
+        return new MappedPoint(world, depth, Math.Clamp(shade, 0.1f, 1f), facing);
+    }
+
+    private static MappedPoint RotateAcrossHinge(in CurlMapping mapping, MappedPoint point)
+    {
+        var local = ToFreeLocal(point.Position, mapping.PageSize, mapping.FreeEdge);
+        var rotated = new Vector2(local.X * mapping.HingeCosine - point.Depth * mapping.HingeSine, local.Y);
+        return new MappedPoint(
+            FromFreeLocal(rotated, mapping.PageSize, mapping.FreeEdge),
+            local.X * mapping.HingeSine + point.Depth * mapping.HingeCosine,
+            point.Shade,
+            point.Facing);
+    }
+
+    private static MappedPoint MapCone(in CurlMapping mapping, Vector2 source)
+    {
+        var sourceVector = source - mapping.Apex;
+        var slantDistance = sourceVector.Length();
+        if (slantDistance <= Epsilon)
+        {
+            return new MappedPoint(mapping.Apex, 0, 1, 0);
+        }
+
+        var angle = SignedAngle(mapping.GrabVector, sourceVector) / mapping.ConeSine;
+        var screenDirection = Rotate(mapping.BaseDirection, angle);
+        var world = mapping.Apex + (screenDirection * (slantDistance * mapping.ConeSine));
+        var depth = slantDistance * mapping.ConeCosine;
+        var shade = 0.3f + (0.7f * MathF.Abs(MathF.Cos(angle * 0.55f)));
+        return new MappedPoint(world, depth, Math.Clamp(shade, 0.1f, 1f), 0);
+    }
+
+    private static void BuildCylinder(PageMeshBuffer buffer, in CurlMapping mapping)
+    {
+        var pageSize = mapping.PageSize;
         var columns = buffer.Columns;
         var rows = buffer.Rows;
 
@@ -193,39 +353,17 @@ public static class PageCurlGeometry
             {
                 var u = column / (float)columns;
                 var source = new Vector2(pageSize.X * u, sourceY);
-                var sourceProjection = Vector2.Dot(source, direction);
-                var axisProjection = Vector2.Dot(source, axis);
-                var distanceIntoCurl = sourceProjection - curlStart;
-                var transformedProjection = sourceProjection;
-                var depth = 0f;
-                var shade = 1f;
-                var facing = facingSign * (curlStart + radius * tangentAngle - sourceProjection);
-
-                if (distanceIntoCurl >= curlLength)
-                {
-                    transformedProjection = curlStart - (distanceIntoCurl - curlLength);
-                    depth = radius * 2f;
-                    shade = ComputeCylinderShade(MathF.PI);
-                }
-                else if (distanceIntoCurl > 0)
-                {
-                    var theta = distanceIntoCurl / radius;
-                    transformedProjection = curlStart + (radius * MathF.Sin(theta));
-                    depth = radius - (radius * MathF.Cos(theta));
-                    shade = ComputeCylinderShade(theta);
-                }
-
-                var world = (direction * transformedProjection) + (axis * axisProjection);
+                var point = MapCylinderSurface(in mapping, source);
                 var texture = new Vector2(
                     Math.Clamp(source.X / pageSize.X, 0, 1),
                     Math.Clamp(source.Y / pageSize.Y, 0, 1));
                 buffer.Grid[(row * (columns + 1)) + column] =
                     new PageMeshBuffer.GridVertex(
-                        world,
+                        point.Position,
                         texture,
-                        Math.Clamp(shade, 0.1f, 1f),
-                        depth,
-                        facing);
+                        point.Shade,
+                        point.Depth,
+                        point.Facing);
             }
         }
 
@@ -239,46 +377,21 @@ public static class PageCurlGeometry
                 var topRight = topLeft + 1;
                 var bottomLeft = topLeft + columns + 1;
                 var bottomRight = bottomLeft + 1;
-                AddClippedTriangle(
-                    buffer,
-                    ref gridVertexCount,
-                    ref orderCount,
-                    topLeft,
-                    topRight,
-                    bottomLeft,
-                    direction,
-                    axis,
-                    curlStart,
-                    radius,
-                    pageSize,
-                    tangentAngle);
-                AddClippedTriangle(
-                    buffer,
-                    ref gridVertexCount,
-                    ref orderCount,
-                    topRight,
-                    bottomRight,
-                    bottomLeft,
-                    direction,
-                    axis,
-                    curlStart,
-                    radius,
-                    pageSize,
-                    tangentAngle);
+                AddClippedTriangle(buffer, ref gridVertexCount, ref orderCount, topLeft, topRight, bottomLeft, in mapping);
+                AddClippedTriangle(buffer, ref gridVertexCount, ref orderCount, topRight, bottomRight, bottomLeft, in mapping);
             }
         }
 
-        if (options.TurnAcrossHinge)
+        if (mapping.TurnAcrossHinge)
         {
-            var cosine = MathF.Cos(hingeRotation);
-            var sine = MathF.Sin(hingeRotation);
             for (var i = 0; i < gridVertexCount; i++)
             {
                 var vertex = buffer.Grid[i];
-                var local = ToFreeLocal(vertex.Position, pageSize, freeEdge);
-                var rotated = new Vector2(local.X * cosine - vertex.Depth * sine, local.Y);
-                buffer.Grid[i] = new(FromFreeLocal(rotated, pageSize, freeEdge), vertex.TextureCoordinate,
-                    vertex.Shade, local.X * sine + vertex.Depth * cosine, vertex.Facing);
+                var rotated = RotateAcrossHinge(
+                    in mapping,
+                    new MappedPoint(vertex.Position, vertex.Depth, vertex.Shade, vertex.Facing));
+                buffer.Grid[i] = new(rotated.Position, vertex.TextureCoordinate,
+                    vertex.Shade, rotated.Depth, vertex.Facing);
             }
             // Depth order is evaluated after the rigid hinge rotation.
             for (var i = 0; i < orderCount; i++)
@@ -290,31 +403,9 @@ public static class PageCurlGeometry
         WriteOrderedTriangles(buffer, orderCount);
     }
 
-    private static void BuildCornerCone(
-        PageMeshBuffer buffer,
-        Vector2 pageSize,
-        CurlPose pose)
+    private static void BuildCornerCone(PageMeshBuffer buffer, in CurlMapping mapping)
     {
-        const float minimumConeSine = 0.08f;
-        var apex = pose.LockedAnchor.GetPosition(pageSize);
-        var grabSource = pose.HasDragStart && IsFinite(pose.DragStart)
-            ? pose.DragStart
-            : OppositeCorner(pose.LockedAnchor, pageSize);
-        var grabVector = grabSource - apex;
-        var grabLength = grabVector.Length();
-        if (grabLength <= Epsilon)
-        {
-            WriteFlatPage(buffer, pageSize);
-            return;
-        }
-
-        var pointerVector = pose.Position - apex;
-        var pointerLength = pointerVector.Length();
-        var baseDirection = pointerLength > Epsilon
-            ? pointerVector / pointerLength
-            : SafeConeDirection(pose.Direction, grabVector);
-        var coneSine = Math.Clamp(pointerLength / grabLength, minimumConeSine, 1f);
-        var coneCosine = MathF.Sqrt(MathF.Max(0, 1f - (coneSine * coneSine)));
+        var pageSize = mapping.PageSize;
         var columns = buffer.Columns;
         var rows = buffer.Rows;
 
@@ -326,34 +417,14 @@ public static class PageCurlGeometry
             {
                 var u = column / (float)columns;
                 var source = new Vector2(pageSize.X * u, sourceY);
-                var sourceVector = source - apex;
-                var slantDistance = sourceVector.Length();
-                Vector2 world;
-                float depth;
-                float shade;
-
-                if (slantDistance <= Epsilon)
-                {
-                    world = apex;
-                    depth = 0;
-                    shade = 1;
-                }
-                else
-                {
-                    var angle = SignedAngle(grabVector, sourceVector) / coneSine;
-                    var screenDirection = Rotate(baseDirection, angle);
-                    world = apex + (screenDirection * (slantDistance * coneSine));
-                    depth = slantDistance * coneCosine;
-                    shade = 0.3f + (0.7f * MathF.Abs(MathF.Cos(angle * 0.55f)));
-                }
-
+                var point = MapCone(in mapping, source);
                 var texture = new Vector2(u, v);
                 buffer.Grid[(row * (columns + 1)) + column] =
                     new PageMeshBuffer.GridVertex(
-                        world,
+                        point.Position,
                         texture,
-                        Math.Clamp(shade, 0.1f, 1f),
-                        depth,
+                        point.Shade,
+                        point.Depth,
                         0);
             }
         }
@@ -367,7 +438,7 @@ public static class PageCurlGeometry
                 var topRight = topLeft + 1;
                 var bottomLeft = topLeft + columns + 1;
                 var bottomRight = bottomLeft + 1;
-                if (pose.LockedAnchor is PageAnchor.TopLeft or PageAnchor.BottomRight)
+                if (mapping.Anchor is PageAnchor.TopLeft or PageAnchor.BottomRight)
                 {
                     AddOrientedTriangle(buffer, ref orderCount, topLeft, topRight, bottomRight);
                     AddOrientedTriangle(buffer, ref orderCount, topLeft, bottomRight, bottomLeft);
@@ -650,41 +721,10 @@ public static class PageCurlGeometry
         int a,
         int b,
         int c,
-        Vector2 direction,
-        Vector2 axis,
-        float curlStart,
-        float radius,
-        Vector2 pageSize,
-        float tangentAngle)
+        in CurlMapping mapping)
     {
-        AddClippedSide(
-            buffer,
-            ref gridVertexCount,
-            ref orderCount,
-            a,
-            b,
-            c,
-            isBack: false,
-            direction,
-            axis,
-            curlStart,
-            radius,
-            pageSize,
-            tangentAngle);
-        AddClippedSide(
-            buffer,
-            ref gridVertexCount,
-            ref orderCount,
-            a,
-            b,
-            c,
-            isBack: true,
-            direction,
-            axis,
-            curlStart,
-            radius,
-            pageSize,
-            tangentAngle);
+        AddClippedSide(buffer, ref gridVertexCount, ref orderCount, a, b, c, isBack: false, in mapping);
+        AddClippedSide(buffer, ref gridVertexCount, ref orderCount, a, b, c, isBack: true, in mapping);
     }
 
     private static void AddClippedSide(
@@ -695,12 +735,7 @@ public static class PageCurlGeometry
         int b,
         int c,
         bool isBack,
-        Vector2 direction,
-        Vector2 axis,
-        float curlStart,
-        float radius,
-        Vector2 pageSize,
-        float tangentAngle)
+        in CurlMapping mapping)
     {
         Span<int> input = stackalloc int[3] { a, b, c };
         Span<int> output = stackalloc int[4];
@@ -722,12 +757,7 @@ public static class PageCurlGeometry
                         ref gridVertexCount,
                         previousIndex,
                         currentIndex,
-                        direction,
-                        axis,
-                        curlStart,
-                        radius,
-                        pageSize,
-                        tangentAngle));
+                        in mapping));
             }
 
             if (currentInside)
@@ -772,12 +802,7 @@ public static class PageCurlGeometry
         ref int gridVertexCount,
         int firstIndex,
         int secondIndex,
-        Vector2 direction,
-        Vector2 axis,
-        float curlStart,
-        float radius,
-        Vector2 pageSize,
-        float tangentAngle)
+        in CurlMapping mapping)
     {
         var first = buffer.Grid[firstIndex];
         var second = buffer.Grid[secondIndex];
@@ -791,14 +816,16 @@ public static class PageCurlGeometry
             return secondIndex;
         }
 
+        var pageSize = mapping.PageSize;
+        var radius = mapping.Radius;
         var amount = Math.Clamp(first.Facing / (first.Facing - second.Facing), 0, 1);
         var texture = Vector2.Lerp(first.TextureCoordinate, second.TextureCoordinate, amount);
         var source = new Vector2(texture.X * pageSize.X, texture.Y * pageSize.Y);
-        var axisProjection = Vector2.Dot(source, axis);
-        var tangent = CylinderPoint(curlStart + radius * tangentAngle, curlStart, radius);
-        var tangentShade = ComputeCylinderShade(tangentAngle);
+        var axisProjection = Vector2.Dot(source, mapping.Axis);
+        var tangent = CylinderPoint(mapping.CurlStart + radius * mapping.TangentAngle, mapping.CurlStart, radius);
+        var tangentShade = ComputeCylinderShade(mapping.TangentAngle);
         var intersection = new PageMeshBuffer.GridVertex(
-            (direction * tangent.X) + (axis * axisProjection),
+            (mapping.Direction * tangent.X) + (mapping.Axis * axisProjection),
             texture,
             tangentShade,
             tangent.Y,
