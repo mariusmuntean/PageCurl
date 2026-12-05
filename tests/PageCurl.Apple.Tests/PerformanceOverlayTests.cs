@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.Maui.Controls;
+using PageCurl.Core;
 using PageCurl.Demo;
 using PageCurl.Maui;
 using static PageCurl.Apple.Tests.NativeTestSupport;
@@ -35,6 +36,13 @@ internal static class PerformanceOverlayTests
         Require(overlay.IsVisible && overlay.InputTransparent && run.IsVisible && single.PerformanceDiagnosticsEnabled,
             "Enabling the overlay did not attach to the visible renderer.");
         await WaitUntilAsync(() => metrics.Text?.Contains("Backend: GL", StringComparison.Ordinal) == true);
+        Require(single.ActiveTessellation == PageMeshTessellation.Grid
+                && metrics.Text?.Contains("Mesh: grid 64×64, auto", StringComparison.Ordinal) == true,
+            $"The overlay did not report the shipped grid mesh: {metrics.Text}");
+        Require(PerformanceMonitor.DescribeMesh(PageMeshTessellation.Adaptive, new PageCurlOptions { Tessellation = PageMeshTessellation.Adaptive })
+                == "Mesh: adaptive (strips and wedges)",
+            "The overlay does not label adaptive meshes.");
+        results.Add("PASS performance overlay reports the active mesh (grid by default)");
         Click(page, "SpreadSceneButton");
         Require(!single.PerformanceDiagnosticsEnabled && spread.Overlay.PerformanceDiagnosticsEnabled,
             "The overlay did not follow the visible scene.");
