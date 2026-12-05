@@ -53,9 +53,17 @@ provisioning profile from the selected Apple team. The repository uses
 profile. Rider and the .NET iOS targets can select an installed matching
 profile automatically after Xcode has created or downloaded it.
 
-Apple snapshots normalize UIKit output through an explicit sRGB bitmap context
-with 8-bit premultiplied BGRA channels before copying into Skia. Grayscale,
-RGBA, and extended-color source images are converted rather than reinterpreted.
+Apple snapshots draw the view hierarchy once, directly into an explicit sRGB
+bitmap context with 8-bit premultiplied BGRA channels whose memory the returned
+`SKImage` wraps and frees when it is disposed (plan item R3). Core Graphics
+converts grayscale, extended-range and Display P3 colors into that sRGB context
+rather than reinterpreting them. Pixel size follows the scale of the format
+UIKit picks for an image renderer of the same size. The previous three-pass
+path (UIKit renderer, sRGB redraw, Skia copy) remains behind an internal switch;
+it held a 16-bit-per-channel intermediate and two further copies per capture.
+`afterScreenUpdates` stays `true` so pending layout and content changes are
+captured. An internal resolution cap at the control's pixel size exists but is
+off by default.
 
 The demo Apple targets declare the MAUI scene configuration and use
 `MauiUISceneDelegate`. The configuration name must match MAUI's default key;
