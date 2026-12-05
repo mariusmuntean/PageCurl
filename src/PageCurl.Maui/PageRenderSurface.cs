@@ -9,6 +9,13 @@ namespace PageCurl.Maui;
 /// <summary>Receives paints and touches from the surface a <see cref="PageTurnViewHandler"/> hosts.</summary>
 internal interface IPageRenderSurfaceHost
 {
+    /// <summary>
+    /// The graphics API for a GPU surface created now:
+    /// <see cref="PageGpuApi.OpenGL"/> (SkiaSharp's own GPU view) or
+    /// <see cref="PageGpuApi.Metal"/>, never <see cref="PageGpuApi.Auto"/>.
+    /// </summary>
+    PageGpuApi GpuApi { get; }
+
     /// <summary>A GPU frame. May run on a render thread.</summary>
     void OnGpuPaint(IPageRenderSurface surface, SKPaintGLSurfaceEventArgs e);
 
@@ -44,7 +51,8 @@ internal delegate IPageRenderSurface PageRenderSurfaceFactory(
 /// for <see cref="PageRenderBackend.Gpu"/> or an <see cref="SKCanvasView"/> for
 /// <see cref="PageRenderBackend.Software"/>. The inner element is not part of
 /// the MAUI tree; its native view lives in the owner's container, and its
-/// touch handling and pixel scaling are SkiaSharp's.
+/// touch handling and pixel scaling are SkiaSharp's. <see cref="Create"/> also
+/// creates the Metal surface when the host asks for <see cref="PageGpuApi.Metal"/>.
 /// </summary>
 internal sealed class MauiRenderSurface : IPageRenderSurface
 {
@@ -95,12 +103,36 @@ internal sealed class MauiRenderSurface : IPageRenderSurface
 
     public object? PlatformView { get; }
 
-    /// <summary>The <see cref="PageRenderSurfaceFactory"/> used outside tests.</summary>
+    /// <summary>Whether <see cref="Create"/> can host the Metal surface: iOS and Mac Catalyst.</summary>
+    public const bool MetalAvailable =
+#if IOS || MACCATALYST
+        true;
+#else
+        false;
+#endif
+
+    /// <summary>
+    /// The <see cref="PageRenderSurfaceFactory"/> used outside tests: a GPU
+    /// surface for <see cref="PageGpuApi.Metal"/> is a <c>PageMetalSurface</c>
+    /// (iOS and Mac Catalyst); every other surface is SkiaSharp's MAUI view.
+    /// </summary>
     public static IPageRenderSurface Create(
         PageRenderBackend backend,
         IPageRenderSurfaceHost host,
         IMauiContext context,
-        PageTurnView owner) => new MauiRenderSurface(backend, host, context, owner);
+        PageTurnView owner)
+    {
+        if (backend == PageRenderBackend.Gpu && host.GpuApi == PageGpuApi.Metal)
+        {
+#if IOS || MACCATALYST
+            return PageMetalSurface.Create(host, owner);
+#else
+            throw new PlatformNotSupportedException("Metal surfaces exist only on iOS and Mac Catalyst.");
+#endif
+        }
+
+        return new MauiRenderSurface(backend, host, context, owner);
+    }
 
     public void Invalidate()
     {

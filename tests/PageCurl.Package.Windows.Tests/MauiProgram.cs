@@ -27,6 +27,13 @@ public static class MauiProgram
         view.RenderBackend = PageRenderBackend.Software;
         return view.ActiveRenderBackend;
     }
+
+    // Windows has no Metal surface; the request compiles and keeps the GL view.
+    public static PageGpuApi SelectMetal(PageTurnView view)
+    {
+        view.GpuApi = PageGpuApi.Metal;
+        return view.GpuApi;
+    }
 }
 
 public sealed class ConsumerApp : Application

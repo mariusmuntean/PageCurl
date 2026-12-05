@@ -14,7 +14,10 @@ public enum PageRenderBackend
     /// </summary>
     Auto = 0,
 
-    /// <summary>Always draw on the GPU (an OpenGL surface), without a fallback.</summary>
+    /// <summary>
+    /// Always draw on the GPU (the surface that <see cref="PageTurnView.GpuApi"/>
+    /// selects), without a fallback.
+    /// </summary>
     Gpu = 1,
 
     /// <summary>Always draw on the CPU into a raster canvas.</summary>

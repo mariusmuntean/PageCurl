@@ -184,6 +184,19 @@ public sealed class PageTurnView : SKGLView
     /// <summary>Identifies the read-only <see cref="ActiveRenderBackend"/> property.</summary>
     public static readonly BindableProperty ActiveRenderBackendProperty = ActiveRenderBackendPropertyKey.BindableProperty;
 
+    /// <summary>
+    /// Selects the graphics API of the GPU surface when the app registers the
+    /// PageCurl handler with <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// Without that handler this property has no effect.
+    /// </summary>
+    public static readonly BindableProperty GpuApiProperty = BindableProperty.Create(
+        nameof(GpuApi),
+        typeof(PageGpuApi),
+        typeof(PageTurnView),
+        PageGpuApi.Auto,
+        validateValue: static (_, value) => value is PageGpuApi api
+            && Enum.IsDefined(api));
+
     private readonly PageCurlOptions _options;
     private readonly PageCurlRenderer _renderer;
     private PageSoftwareRenderer? _softwareRenderer;
@@ -364,6 +377,20 @@ public sealed class PageTurnView : SKGLView
     /// handler it stays <see cref="PageRenderBackend.Gpu"/>.
     /// </summary>
     public PageRenderBackend ActiveRenderBackend => (PageRenderBackend)GetValue(ActiveRenderBackendProperty);
+
+    /// <summary>
+    /// Gets or sets the graphics API of the GPU surface:
+    /// <see cref="PageGpuApi.Auto"/> (the default) keeps SkiaSharp's own GPU
+    /// view; <see cref="PageGpuApi.Metal"/> draws through SkiaSharp's
+    /// <c>SKMetalView</c> on iOS and Mac Catalyst. It applies while
+    /// <see cref="ActiveRenderBackend"/> is <see cref="PageRenderBackend.Gpu"/>
+    /// and takes effect only with <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// </summary>
+    public PageGpuApi GpuApi
+    {
+        get => (PageGpuApi)GetValue(GpuApiProperty);
+        set => SetValue(GpuApiProperty, value);
+    }
 
     /// <summary>Why the PageCurl handler last gave up the GPU surface, for diagnostics; null if it never did.</summary>
     internal string? RenderBackendFailure { get; private set; }
@@ -836,6 +863,8 @@ public sealed class PageTurnView : SKGLView
                 // An iOS GL surface can reject its first draw while the native
                 // window is still becoming active. One on-demand retry avoids
                 // a blank idle page without enabling a permanent render loop.
+                // Kept for the Metal surface (plan item R5): SKMetalView also
+                // skips a draw without a drawable, and the retry costs one frame.
                 InvalidateSurface();
             }
         });

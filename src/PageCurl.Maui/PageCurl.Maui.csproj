@@ -89,5 +89,9 @@
              Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
     <Compile Include="Platforms/Windows/FrameClock.Windows.cs"
              Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
+    <!-- The Metal surface (plan item R5) exists only on iOS and Mac Catalyst. -->
+    <Compile Remove="PageMetalSurface.Apple.cs" />
+    <Compile Include="PageMetalSurface.Apple.cs"
+             Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'" />
   </ItemGroup>
 </Project>

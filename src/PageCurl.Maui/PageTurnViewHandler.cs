@@ -28,7 +28,10 @@ namespace PageCurl.Maui;
 /// <see cref="PageRenderBackend.Auto"/> hosts the GPU surface and switches once
 /// (per connection) to the raster canvas when the GPU surface cannot be
 /// created, paints without a GPU context, or has not painted
-/// <see cref="GpuFirstPaintTimeout"/> after it was shown.
+/// <see cref="GpuFirstPaintTimeout"/> after it was shown. The GPU surface is
+/// SkiaSharp's own GPU view or, when <see cref="PageTurnView.GpuApi"/> resolves
+/// to <see cref="PageGpuApi.Metal"/> on iOS and Mac Catalyst, an
+/// <c>SKMetalView</c> hosted directly (plan item R5).
 /// </remarks>
 internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformView>, IPageRenderSurfaceHost
 {
@@ -38,9 +41,24 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     /// <summary>The timeout in use: <see cref="DefaultGpuFirstPaintTimeout"/>; the native fixture shortens it.</summary>
     internal static TimeSpan GpuFirstPaintTimeout { get; set; } = DefaultGpuFirstPaintTimeout;
 
+    /// <summary>
+    /// What <see cref="PageGpuApi.Auto"/> resolves to. OpenGL (SkiaSharp's own
+    /// GPU view) until plan item R6 makes Metal the Apple default after device
+    /// evidence.
+    /// </summary>
+    internal const PageGpuApi DefaultAutoGpuApi = PageGpuApi.OpenGL;
+
+    /// <summary>
+    /// The resolution of <see cref="PageGpuApi.Auto"/> in use:
+    /// <see cref="DefaultAutoGpuApi"/>; the native fixture sets Metal to run
+    /// every view on the Metal surface.
+    /// </summary>
+    internal static PageGpuApi AutoGpuApi { get; set; } = DefaultAutoGpuApi;
+
     public static readonly PropertyMapper<PageTurnView, PageTurnViewHandler> Mapper = new(ViewMapper)
     {
         [nameof(PageTurnView.RenderBackend)] = MapRenderBackend,
+        [nameof(PageTurnView.GpuApi)] = MapRenderBackend,
         [nameof(ISKGLView.EnableTouchEvents)] = MapSurfaceOptions,
         [nameof(ISKGLView.IgnorePixelScaling)] = MapSurfaceOptions,
         [nameof(ISKGLView.HasRenderLoop)] = MapSurfaceOptions,
@@ -53,6 +71,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     };
 
     private IPageRenderSurface? _surface;
+    private PageGpuApi? _surfaceGpuApi;
     private bool _gpuFailed;
     private volatile bool _gpuPainted;
     private bool _watchdogPending;
@@ -69,6 +88,12 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
 
     /// <summary>Creates surfaces. Tests replace it before connecting.</summary>
     internal PageRenderSurfaceFactory SurfaceFactory { get; set; } = MauiRenderSurface.Create;
+
+    /// <summary>
+    /// Whether this platform can host the Metal surface: iOS and Mac Catalyst.
+    /// Neutral tests set it to exercise the selection with fake surfaces.
+    /// </summary>
+    internal bool MetalAvailable { get; set; } = MauiRenderSurface.MetalAvailable;
 
     /// <summary>Schedules a watchdog check on the UI thread. Tests replace it.</summary>
     internal Action<TimeSpan, Action>? ScheduleWatchdog { get; set; }
@@ -87,6 +112,13 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
 
     /// <summary>The hosted surface, if connected.</summary>
     internal IPageRenderSurface? Surface => _surface;
+
+    /// <summary>
+    /// The graphics API the hosted GPU surface was created for:
+    /// <see cref="PageGpuApi.OpenGL"/> (SkiaSharp's own GPU view) or
+    /// <see cref="PageGpuApi.Metal"/>; null while no GPU surface is hosted.
+    /// </summary>
+    internal PageGpuApi? SurfaceGpuApi => _surfaceGpuApi;
 
     /// <summary>Whether this connection has given up the GPU surface.</summary>
     internal bool GpuFailed => _gpuFailed;
@@ -165,13 +197,25 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         _ => _gpuFailed ? PageRenderBackend.Software : PageRenderBackend.Gpu,
     };
 
+    // The API of a GPU surface created now. Metal where the platform hosts it;
+    // everything else is SkiaSharp's own GPU view.
+    private PageGpuApi ResolveGpuApi()
+    {
+        var requested = VirtualView?.GpuApi ?? PageGpuApi.Auto;
+        if (requested == PageGpuApi.Auto) requested = AutoGpuApi;
+        return requested == PageGpuApi.Metal && MetalAvailable ? PageGpuApi.Metal : PageGpuApi.OpenGL;
+    }
+
+    PageGpuApi IPageRenderSurfaceHost.GpuApi => ResolveGpuApi();
+
     // Hosts the surface the current request resolves to; UI thread.
     // failure: why the GPU was given up, reported with the switch.
     private void UpdateSurface(string? failure = null)
     {
         if (VirtualView is null || PlatformView is null || MauiContext is null) return;
         var backend = ResolveBackend();
-        if (_surface?.Backend == backend) return;
+        PageGpuApi? api = backend == PageRenderBackend.Gpu ? ResolveGpuApi() : null;
+        if (_surface?.Backend == backend && _surfaceGpuApi == api) return;
 
         // The new surface is created first: if a forced backend cannot be
         // created, the error propagates and the current surface stays.
@@ -186,6 +230,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
             _gpuFailed = true;
             failure = "The GPU surface could not be created: " + exception.Message;
             backend = PageRenderBackend.Software;
+            api = null;
             if (_surface?.Backend == backend)
             {
                 VirtualView.OnRenderBackendActivated(backend, failure);
@@ -197,6 +242,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
 
         ReleaseSurface();
         _surface = surface;
+        _surfaceGpuApi = api;
         AddPlatformChild(surface.PlatformView);
         surface.Update(VirtualView);
         VirtualView.OnRenderBackendActivated(backend, failure);
@@ -210,6 +256,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         var surface = _surface;
         if (surface is null) return;
         _surface = null;
+        _surfaceGpuApi = null;
         CancelWatchdog();
         RemovePlatformChild(surface.PlatformView);
         surface.Dispose();
