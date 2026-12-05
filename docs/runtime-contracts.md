@@ -3,6 +3,11 @@
 - The caller owns every supplied `SKImage`. Keep images alive while assigned,
   clear the view properties before recycling them, then dispose them from the
   application cache.
+- On a GPU surface the view uploads a mipmapped texture copy of each assigned
+  raster image on its next idle frame and draws that copy. The library owns
+  and disposes these copies (on replacement, context loss and handler
+  teardown); it never disposes or reads an image after it is unassigned.
+  Keeping several large pages assigned keeps their textures resident.
 - Set images and invoke control commands on the UI thread.
 - Assign `FrontImage` for the current page, `BackImage` for its optional
   underside, `UnderPageImage` for the forward destination, and

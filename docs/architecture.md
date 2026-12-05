@@ -80,6 +80,25 @@ grid-sized arrays) for tests and benchmarks. `PageCurl.Core` exposes its
 internals to `PageCurl.Maui.Tests` and `PageCurl.Benchmarks` for that purpose;
 never to `PageCurl.Maui`.
 
+On a GPU surface the renderer pre-uploads the page images (plan item R1).
+`PageCurlRenderer` keeps a `PageTextureCache` with one slot each for the
+front, back, under and previous page. On an idle frame whose surface has a
+live `GRContext`, it creates a mipmapped texture copy of each raster image it
+has not uploaded yet (`SKImage.ToTextureImage(context, mipmapped: true)`),
+once per distinct image, and every later frame draws the copy instead of the
+caller's image. The first frame of a turn therefore no longer uploads the
+back or previous page. Copies are keyed by the source reference and by the
+context. The library owns them and disposes one when its image leaves every
+slot, all of them when the context changes or is abandoned, and all of them in
+`ReleaseResources` (handler teardown); shaders that may reference a disposed
+copy are dropped with it. Caller images are never disposed or modified; a
+caller's texture-backed image is drawn as is. Raster surfaces (the golden
+tests, the benchmarks, a future software backend) have no `GRContext` and never
+upload. The internal constant `PageCurlRenderer.PreUploadTexturesByDefault`
+(true) and the per-renderer `PreUploadTextures` switch turn the path off for
+comparisons. `PageCurl.Maui` exposes its internals to `PageCurl.Apple.Tests`
+so the native fixture can check copies on real GL and Metal contexts.
+
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or
 navigation semantics.

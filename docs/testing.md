@@ -62,6 +62,16 @@ and immediate hide/re-entry; reconnects preserve serialized capture cleanup.
 Renderer checks draw idle and active frames onto a CPU raster canvas, keep
 caller images alive through resource release, and bound warmed frame
 allocations to Skia's per-draw vertex wrappers.
+Texture pre-upload checks (`PageTextureCacheTests`, plan item R1) key the
+cache by a test object and upload raster stand-ins, since a neutral host has
+no GPU context: pre-upload is on by default and raster surfaces never upload;
+idle frames upload each distinct image once and draw the copy; active frames
+never upload; replacing, moving or clearing images disposes exactly the
+copies no slot uses; release, view handler teardown, a context change and
+context loss dispose every copy while every caller image stays alive;
+uploads that return the source or fail are neither owned nor retried; copies
+draw the same pixels as their sources; warmed frames with copies allocate
+nothing extra; and switching the path off restores today's drawing.
 Tessellation checks require `PageMeshTessellation.Auto` to resolve to the
 grid for `PageTurnView`, `PageCurlView` and `PageSpreadView` (the shipped
 default until G4's device gate), reject undefined values, and leave `Build`
@@ -226,6 +236,14 @@ every result. Recorded numbers live in
 [the performance baseline](validation/perf-baseline-2026-11/README.md).
 
 ## Visual and device checks
+
+The native fixture also checks texture pre-upload on real contexts: on the
+demo's GL surface an idle paint holds texture-backed copies, replacing an
+image releases only its copy, and handler teardown disposes the copies while
+caller images survive; on an offscreen Metal context, idle and active frames
+with copies equal frames without them byte for byte, and it logs
+`PERF_R1_METAL` (median idle, first-turn and second-turn frame ms with and
+without pre-upload, each including a synchronous flush).
 
 The native fixture compiles the exact five-page reader recipe from
 `docs/site/spreads.md`. It covers snapshot readiness, distinct slot views,
