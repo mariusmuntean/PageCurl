@@ -118,7 +118,7 @@ No previous latency limit, pixel, ownership or allocation assertion was relaxed.
 
 Environment: SDK 10.0.401, workload set 10.0.401.1, MAUI 10.0.110,
 SkiaSharp 4.150.1, Xcode 27.0; Apple version checks enabled. Commands follow the
-[repository validation skill](../../../.agents/skills/pagecurl-maui-validation/SKILL.md).
+[repository validation skill](../../../.claude/skills/pagecurl-maui-validation/SKILL.md).
 
 - [Core Release: all 12 groups passed](core-tests.log), including warmed
   zero-managed-allocation checks.

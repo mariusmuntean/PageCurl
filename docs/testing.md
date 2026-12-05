@@ -3,7 +3,7 @@
 The [requirements contract](requirements.md) assigns stable IDs R01–R12.
 Tests prove acceptance behavior; dated records prove completed runs. Neither a
 build nor a workflow definition establishes runtime, device or release readiness.
-Use the [validation skill](../.agents/skills/pagecurl-maui-validation/SKILL.md)
+Use the [validation skill](../.claude/skills/pagecurl-maui-validation/SKILL.md)
 for current commands and explicit platform targets.
 
 | Layer | Purpose | Automation |
@@ -218,7 +218,7 @@ in a runtime providing `cua`:
 | `runPageCurlAccessibilityCheck(cua, absoluteAppPath)` | Accessible names and roles; closes compact Options when it opened them |
 
 Run `node --test tests/computer-control/pagecurl-checks.test.js` to validate the
-replay, including false positives and failure cleanup. The [showcase skill](../.agents/skills/pagecurl-showcase-checks/SKILL.md)
+replay, including false positives and failure cleanup. The [showcase skill](../.claude/skills/pagecurl-showcase-checks/SKILL.md)
 provides the visual workflow. Inspect edges/corners, reversal, snap-back,
 backward and gutter-crossing turns, all lock modes, large pages, light/dark,
 compact/wide layouts, rotation, reduced motion, background/foreground, live

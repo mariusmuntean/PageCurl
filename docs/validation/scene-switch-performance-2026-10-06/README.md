@@ -75,7 +75,7 @@ endpoints, animations, layout, color/alpha, cancellation and failure checks rema
 
 Environment: .NET SDK 10.0.401, workload set 10.0.401.1, MAUI 10.0.110,
 SkiaSharp 4.150.1 and Xcode 27.0. Apple version checking stayed enabled.
-Commands follow the [repository validation skill](../../../.agents/skills/pagecurl-maui-validation/SKILL.md).
+Commands follow the [repository validation skill](../../../.claude/skills/pagecurl-maui-validation/SKILL.md).
 
 - [Core Release: 12 groups passed](core-tests.log), including warmed allocation guards.
 - [Neutral MAUI Release: 5 groups passed](maui-tests.log).
