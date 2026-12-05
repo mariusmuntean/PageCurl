@@ -29,9 +29,15 @@ internal static class PageTurnPerformanceTests
         var pose = PageCurlGeometry.ComputePose(PageSize, new(PageSize.X, PageSize.Y / 2),
             new(-PageSize.X * 0.6f, PageSize.Y / 2), PageTurnDirection.Forward, 0.8f, options);
         for (var i = 0; i < 100; i++) PageCurlGeometry.Build(buffer, PageSize, pose, options);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++) PageCurlGeometry.Build(buffer, PageSize, pose, options);
-        TestAssert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        long allocated;
+        using (AllocationWindow.Begin())
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++) PageCurlGeometry.Build(buffer, PageSize, pose, options);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        TestAssert.Equal(0L, allocated);
     }
 
     private static void Geometry_build_reuses_storage_without_managed_allocations()
@@ -55,14 +61,18 @@ internal static class PageTurnPerformanceTests
                 PageCurlGeometry.Build(buffer, PageSize, pose, options);
             }
 
-            CollectBeforeMeasurement();
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 1000; i++)
+            long allocated;
+            using (AllocationWindow.Begin())
             {
-                PageCurlGeometry.Build(buffer, PageSize, pose, options);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 1000; i++)
+                {
+                    PageCurlGeometry.Build(buffer, PageSize, pose, options);
+                }
+
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             }
 
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             TestAssert.True(allocated == 0, $"{freeEdge} geometry loop allocated {allocated} bytes.");
         }
     }
@@ -71,15 +81,18 @@ internal static class PageTurnPerformanceTests
     {
         var controller = new PageTurnController();
         RunControllerTurn(controller);
-        CollectBeforeMeasurement();
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 1000; i++)
+        long allocated;
+        using (AllocationWindow.Begin())
         {
-            RunControllerTurn(controller);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                RunControllerTurn(controller);
+            }
+
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         TestAssert.True(allocated == 0, $"Controller loop allocated {allocated} bytes.");
     }
 
@@ -125,14 +138,18 @@ internal static class PageTurnPerformanceTests
                 PageCurlGeometry.Build(buffer, PageSize, pose, options);
             }
 
-            CollectBeforeMeasurement();
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 1000; i++)
+            long allocated;
+            using (AllocationWindow.Begin())
             {
-                PageCurlGeometry.Build(buffer, PageSize, pose, options);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 1000; i++)
+                {
+                    PageCurlGeometry.Build(buffer, PageSize, pose, options);
+                }
+
+                allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             }
 
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             TestAssert.True(allocated == 0, $"{anchor} cone loop allocated {allocated} bytes.");
         }
     }
@@ -148,13 +165,6 @@ internal static class PageTurnPerformanceTests
         }
 
         TestAssert.Equal(PageTurnState.Idle, controller.Snapshot.State);
-    }
-
-    private static void CollectBeforeMeasurement()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
     }
 
     private static Vector2 DragStartFor(PageEdge freeEdge) => freeEdge switch

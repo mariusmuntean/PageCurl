@@ -300,13 +300,19 @@ internal static class PageCurlAdaptiveSpreadMeshTests
             Build(buffer, poseCase);
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        foreach (var poseCase in cases)
+        long allocated;
+        using (AllocationWindow.Begin())
         {
-            Build(buffer, poseCase);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (var poseCase in cases)
+            {
+                Build(buffer, poseCase);
+            }
+
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        TestAssert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        TestAssert.Equal(0L, allocated);
     }
 
     // The maintainer approved replacing the former "still rejects spreads"

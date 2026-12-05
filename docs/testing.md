@@ -103,6 +103,10 @@ code that allocates nothing while a background gen2 collection is running.
 The runner also disables tiered compilation, so a one-time tiered re-JIT
 cannot allocate inside a measured frame; warm-up calls get final code.
 Thresholds are unchanged, and a collection inside a window fails the check.
+The dependency-free Core runner has its own copy of `AllocationWindow` around
+its eight zero-allocation loops (adaptive strip, spread and cone builds, the
+reference mapping, grid, spread and cone builds, and the controller) and also
+runs without tiered compilation, for the same reasons.
 
 Adaptive strip meshes have their own property group over about 1,600
 generated edge poses, including 16 by 12 and 20000 by 30000 pages: every

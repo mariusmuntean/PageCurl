@@ -5,6 +5,14 @@
     <IsPackable>false</IsPackable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!--
+      Allocation checks measure warmed loops. With tiered compilation a method
+      is re-jitted (Tier0, instrumented Tier0, Tier1, OSR) after timed
+      call-count thresholds, and that one-time transition can allocate on the
+      calling thread inside a measured loop. Without tiering every method gets
+      its final code on its first (warm-up) call. See AllocationWindow.cs.
+    -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>

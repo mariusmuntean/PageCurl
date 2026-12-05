@@ -188,17 +188,23 @@ internal static class PageCurlMappingTests
             sum += PageCurlGeometry.MapPoint(in mapping, PageSize * 0.5f).Depth;
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        foreach (var poseCase in cases)
+        long allocated;
+        using (AllocationWindow.Begin())
         {
-            var mapping = PageCurlGeometry.PrepareMapping(PageSize, poseCase.Pose, poseCase.Options);
-            for (var i = 0; i < 16; i++)
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (var poseCase in cases)
             {
-                sum += PageCurlGeometry.MapPoint(in mapping, new Vector2(i * 17, i * 23)).Depth;
+                var mapping = PageCurlGeometry.PrepareMapping(PageSize, poseCase.Pose, poseCase.Options);
+                for (var i = 0; i < 16; i++)
+                {
+                    sum += PageCurlGeometry.MapPoint(in mapping, new Vector2(i * 17, i * 23)).Depth;
+                }
             }
+
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        TestAssert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        TestAssert.Equal(0L, allocated);
         TestAssert.True(float.IsFinite(sum));
     }
 

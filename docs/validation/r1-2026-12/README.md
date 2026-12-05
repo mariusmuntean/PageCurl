@@ -218,6 +218,29 @@ runs without tiered compilation. Before: 9 of 40 runs failed (renderer,
 idle and active R1 checks); with the window alone 13 of 160 failed (48-byte
 case only). After both: 200 of 200 runs passed.
 
+### Core runner (2026-12-05)
+
+CI runs 47539389452 (`bef6e92`), 47542793358 (`24c89e6`) and 47545449310
+(`34bb6b1`), job `mobile`, step "Run platform-free tests", failed Core
+zero-allocation checks with 8,016 (adaptive strip build), 6,192 (reference
+mapping) and 8,016 bytes (adaptive strip build). Same measurement noise, not
+a Core allocation. Running the built Core runner 10 at a time on this Mac
+(10 CPUs, .NET 10, Release): 9 of 40 runs failed, in the adaptive strip
+(6), adaptive cone (2) and reference-mapping (1) checks, with 368 to 8,016
+bytes.
+
+Fix (test harness only, thresholds and assertions unchanged): a
+dependency-free copy of `AllocationWindow` in `tests/PageCurl.Core.Tests`
+brackets all eight zero-allocation loops (adaptive strip, spread and cone
+builds, reference mapping, grid edge, spread and cone builds, controller
+turns), replacing the plain pre-measurement collection in
+`PageTurnPerformanceTests`, and the Core test project runs without tiered
+compilation, as the MAUI runner does. After: 100 of 100 runs passed, 10 at a
+time. The window alone (`DOTNET_TieredCompilation=1`) passed 40 of 40; tiering
+stays off for parity with the MAUI runner's measured 48-byte re-JIT case. A
+sequential run takes about 55 s instead of 41 s. The benchmark harness
+reports allocated bytes but asserts nothing on them, so it is unchanged.
+
 ## Risks for device validation
 
 - On Android, `SKGLView` paints on its GL thread while handler teardown runs

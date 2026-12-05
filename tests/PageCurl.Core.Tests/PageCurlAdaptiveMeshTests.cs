@@ -251,13 +251,19 @@ internal static class PageCurlAdaptiveMeshTests
             PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
         }
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        foreach (var poseCase in cases)
+        long allocated;
+        using (AllocationWindow.Begin())
         {
-            PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (var poseCase in cases)
+            {
+                PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
+            }
+
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        TestAssert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        TestAssert.Equal(0L, allocated);
     }
 
     private static void Inactive_and_invalid_poses_build_a_flat_page(PageAdaptiveMeshBuffer buffer)
