@@ -113,6 +113,27 @@ internal static class Program
         yield return AdaptiveSpreadBuildScenario("build adaptive spread", new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f));
         yield return AdaptiveSpreadBuildScenario("build adaptive spread early", new(w, h * 0.5f), new(w * 0.4f, h * 0.45f));
         yield return RenderScenario("render adaptive spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), adaptive: true);
+
+        // G3: cone wedges, through the internal Core builder. The first pose is
+        // the "build cone" pose; the second pulls the pointer to the pinned
+        // corner, the minimum cone sine, where the page wraps around the apex.
+        yield return AdaptiveConeBuildScenario("build adaptive cone", new(w, h * 0.8f), new(w * 0.6f, h * 0.6f));
+        yield return AdaptiveConeBuildScenario("build adaptive cone min sine", new(w, h), Vector2.Zero);
+        yield return BuildScenario("build cone min sine 64x64", grid64, false, PageAnchor.TopLeft, new(w, h), Vector2.Zero);
+        yield return RenderScenario("render adaptive cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), adaptive: true);
+    }
+
+    private static void BuildAdaptiveCone(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
+        PageCurlGeometry.BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: false, allowPinnedCorners: true);
+
+    private static Scenario AdaptiveConeBuildScenario(string name, Vector2 grab, Vector2 pointer)
+    {
+        var options = new PageCurlOptions();
+        var buffer = new PageAdaptiveMeshBuffer();
+        var pose = Pose(options, PageAnchor.TopLeft, grab, pointer, out _);
+        BuildAdaptiveCone(buffer, PageSize, pose, options);
+        var detail = $"vertices={buffer.FrontVertexCount + buffer.BackVertexCount} capacity={buffer.FrontVertices.Length}";
+        return new Scenario(name, 200, () => BuildAdaptiveCone(buffer, PageSize, pose, options), detail);
     }
 
     private static void BuildAdaptiveSpread(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
@@ -160,7 +181,11 @@ internal static class Program
     private static Scenario RenderScenario(string name, PageCurlOptions mesh, bool spread, PageAnchor? anchor, Vector2 grab, Vector2 pointer, bool adaptive = false)
     {
         var options = new PageCurlOptions { MeshColumns = mesh.MeshColumns, MeshRows = mesh.MeshRows, TurnAcrossHinge = spread };
-        var renderer = new PageCurlRenderer(options, adaptive, adaptive && spread ? BuildAdaptiveSpread : null);
+        var renderer = new PageCurlRenderer(
+            options,
+            adaptive,
+            adaptive && spread ? BuildAdaptiveSpread : null,
+            adaptive && anchor is { } corner && corner.IsCorner() ? BuildAdaptiveCone : null);
         var canvasWidth = spread ? (int)PageSize.X * 2 : (int)PageSize.X;
         var viewport = new PageViewportRect(new Vector2(spread ? PageSize.X : 0, 0), PageSize);
         var surface = SKSurface.Create(new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul));

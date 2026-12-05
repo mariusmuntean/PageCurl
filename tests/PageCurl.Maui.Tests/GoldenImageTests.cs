@@ -134,6 +134,30 @@ internal static class GoldenImageTests
             failures.Add($"{goldenCase.Name} (adaptive spread): {comparison.Failure}");
         }
 
+        // Cone wedges (G3) are reached through the same internal Core builder;
+        // the four pinned corners must reproduce the grid references.
+        var adaptiveConeCases = 0;
+        foreach (var goldenCase in cases)
+        {
+            if (goldenCase.Grab is null || !goldenCase.Anchor.IsCorner()) continue;
+            adaptiveConeCases++;
+            using var result = Render(goldenCase, images, adaptive: true, coneBuilder: ConeAdaptiveBuilder);
+            using var reference = SKBitmap.Decode(Path.Combine(referenceDirectory, goldenCase.Name + ".png"));
+            if (reference is null) continue; // Reported as missing by the grid pass.
+            var comparison = Compare(reference, result.Frame, result.Silhouette);
+            if (comparison.Failure is null) continue;
+
+            Directory.CreateDirectory(failureDirectory);
+            WritePng(result.Frame, Path.Combine(failureDirectory, goldenCase.Name + ".adaptive.actual.png"));
+            if (comparison.Diff is not null)
+            {
+                WritePng(comparison.Diff, Path.Combine(failureDirectory, goldenCase.Name + ".adaptive.diff.png"));
+                comparison.Diff.Dispose();
+            }
+
+            failures.Add($"{goldenCase.Name} (adaptive cone): {comparison.Failure}");
+        }
+
         if (failures.Count > 0)
         {
             throw new InvalidOperationException(
@@ -145,7 +169,12 @@ internal static class GoldenImageTests
         Console.WriteLine($"GOLDEN cases={cases.Count} adaptive={adaptiveCases} tolerance={ChannelTolerance} radius={NeighbourhoodRadius}px band={SilhouetteBand}px");
         TestAssert.True(adaptiveSpreadCases >= 2, $"Only {adaptiveSpreadCases} golden cases exercised adaptive spread meshes.");
         Console.WriteLine($"GOLDEN adaptive-spread={adaptiveSpreadCases}");
+        TestAssert.True(adaptiveConeCases >= 4, $"Only {adaptiveConeCases} golden cases exercised adaptive cone meshes.");
+        Console.WriteLine($"GOLDEN adaptive-cone={adaptiveConeCases}");
     }
+
+    private static void ConeAdaptiveBuilder(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
+        PageCurlGeometry.BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: false, allowPinnedCorners: true);
 
     private static void SpreadAdaptiveBuilder(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
         PageCurlGeometry.BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: true);
@@ -250,10 +279,11 @@ internal static class GoldenImageTests
         GoldenCase goldenCase,
         GoldenPageImages images,
         bool adaptive = false,
-        PageCurlRenderer.AdaptiveMeshBuilder? spreadBuilder = null)
+        PageCurlRenderer.AdaptiveMeshBuilder? spreadBuilder = null,
+        PageCurlRenderer.AdaptiveMeshBuilder? coneBuilder = null)
     {
         var options = new PageCurlOptions { TurnAcrossHinge = goldenCase.TurnAcrossHinge };
-        var renderer = new PageCurlRenderer(options, adaptive, spreadBuilder);
+        var renderer = new PageCurlRenderer(options, adaptive, spreadBuilder, coneBuilder);
         var controller = new PageTurnController(options);
         var pageSize = goldenCase.Viewport.Size;
         if (goldenCase.Grab is { } grab)

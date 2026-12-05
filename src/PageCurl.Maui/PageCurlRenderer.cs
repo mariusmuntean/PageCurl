@@ -28,6 +28,7 @@ internal sealed class PageCurlRenderer
     private readonly PageMeshBuffer _meshBuffer;
     private readonly PageAdaptiveMeshBuffer? _adaptiveMeshBuffer;
     private readonly AdaptiveMeshBuilder? _spreadAdaptiveBuilder;
+    private readonly AdaptiveMeshBuilder? _coneAdaptiveBuilder;
     private SKPaint? _frontPaint;
     private SKPaint? _backPaint;
     private SKPaint? _imagePaint;
@@ -69,10 +70,25 @@ internal sealed class PageCurlRenderer
     /// still rejects spreads.
     /// </summary>
     internal PageCurlRenderer(PageCurlOptions options, bool useAdaptiveMesh, AdaptiveMeshBuilder? spreadAdaptiveBuilder)
+        : this(options, useAdaptiveMesh, spreadAdaptiveBuilder, coneAdaptiveBuilder: null)
+    {
+    }
+
+    /// <summary>
+    /// As above; pinned-corner (cone) turns also use adaptive meshes when
+    /// <paramref name="coneAdaptiveBuilder"/> is given. Cone wedges exist only
+    /// behind the same internal Core entry point as spread strips.
+    /// </summary>
+    internal PageCurlRenderer(
+        PageCurlOptions options,
+        bool useAdaptiveMesh,
+        AdaptiveMeshBuilder? spreadAdaptiveBuilder,
+        AdaptiveMeshBuilder? coneAdaptiveBuilder)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
         _spreadAdaptiveBuilder = useAdaptiveMesh ? spreadAdaptiveBuilder : null;
+        _coneAdaptiveBuilder = useAdaptiveMesh ? coneAdaptiveBuilder : null;
         _meshBuffer = new PageMeshBuffer(options);
         _adaptiveMeshBuffer = useAdaptiveMesh ? new PageAdaptiveMeshBuffer() : null;
         var frontCapacity = Math.Max(_meshBuffer.FrontVertices.Length, _adaptiveMeshBuffer?.FrontVertices.Length ?? 0);
@@ -130,11 +146,17 @@ internal sealed class PageCurlRenderer
         int frontVertexCount;
         MeshVertex[] backVertices;
         int backVertexCount;
+        var isCone = frame.Pose.LockedAnchor.IsCorner();
         if (_adaptiveMeshBuffer is not null
-            && !frame.Pose.LockedAnchor.IsCorner()
-            && (!_options.TurnAcrossHinge || _spreadAdaptiveBuilder is not null))
+            && (isCone
+                ? _coneAdaptiveBuilder is not null
+                : !_options.TurnAcrossHinge || _spreadAdaptiveBuilder is not null))
         {
-            if (_options.TurnAcrossHinge)
+            if (isCone)
+            {
+                _coneAdaptiveBuilder!(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
+            }
+            else if (_options.TurnAcrossHinge)
             {
                 _spreadAdaptiveBuilder!(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
             }

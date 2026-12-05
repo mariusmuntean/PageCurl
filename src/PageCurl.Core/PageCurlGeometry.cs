@@ -338,7 +338,15 @@ public static partial class PageCurlGeometry
             return new MappedPoint(mapping.Apex, 0, 1, 0);
         }
 
-        var angle = SignedAngle(mapping.GrabVector, sourceVector) / mapping.ConeSine;
+        return MapConeGenerator(in mapping, slantDistance, SignedAngle(mapping.GrabVector, sourceVector));
+    }
+
+    // One cone generator: the material ray at the given signed angle from the
+    // grab vector, at the given distance from the apex.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static MappedPoint MapConeGenerator(in CurlMapping mapping, float slantDistance, float materialAngle)
+    {
+        var angle = materialAngle / mapping.ConeSine;
         var screenDirection = Rotate(mapping.BaseDirection, angle);
         var world = mapping.Apex + (screenDirection * (slantDistance * mapping.ConeSine));
         var depth = slantDistance * mapping.ConeCosine;

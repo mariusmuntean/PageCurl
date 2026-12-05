@@ -60,21 +60,24 @@ public static partial class PageCurlGeometry
         BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: false);
 
     /// <summary>
-    /// <see cref="BuildAdaptive"/>, optionally including turns across the hinge.
+    /// <see cref="BuildAdaptive"/>, optionally including turns across the hinge
+    /// and pinned-corner (cone) turns.
     /// </summary>
     /// <remarks>
-    /// Spread strips (G2) are complete and tested, but the public entry point
-    /// keeps rejecting spreads: accepting them changes an existing G1 assertion,
-    /// which needs maintainer approval. The rigid hinge rotation is applied to
-    /// every vertex after the cylinder mapping, as in <see cref="Build"/>; each
-    /// stream's strips are reordered by depth if the rotation breaks their order.
+    /// Spread strips (G2) and cone wedges (G3) are complete and tested, but the
+    /// public entry point keeps rejecting them: accepting them changes an
+    /// existing G1 assertion, which is left to a separate, approved change.
+    /// The rigid hinge rotation is applied to every vertex after the cylinder
+    /// mapping, as in <see cref="Build"/>; each stream's strips are reordered
+    /// by depth if the rotation breaks their order.
     /// </remarks>
     internal static void BuildAdaptiveCore(
         PageAdaptiveMeshBuffer buffer,
         Vector2 pageSize,
         CurlPose pose,
         PageCurlOptions options,
-        bool allowTurnAcrossHinge)
+        bool allowTurnAcrossHinge,
+        bool allowPinnedCorners = false)
     {
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentNullException.ThrowIfNull(options);
@@ -83,6 +86,9 @@ public static partial class PageCurlGeometry
         var mapping = PrepareMappingCore(pageSize, pose, options);
         switch (mapping.Kind)
         {
+            case CurlMappingKind.Cone when allowPinnedCorners:
+                BuildConeWedges(buffer, in mapping);
+                return;
             case CurlMappingKind.Cone:
                 throw new NotSupportedException("Adaptive tessellation does not support pinned-corner turns yet.");
             case CurlMappingKind.Cylinder when mapping.TurnAcrossHinge && !allowTurnAcrossHinge:
