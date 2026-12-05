@@ -82,7 +82,15 @@ or radius would need more, the tolerance is loosened until the steps fit. On a
 1170 by 1560 page this gives about 1.2k vertices instead of 25k. Spread
 strips (internal until the public entry point accepts spreads) use the same
 steps around the spread mapping's tangent and the same rigid hinge rotation
-as the grid.
+as the grid. Pinned-corner wedges (internal as well) bound the same texture
+error on each wedge's far chord: a wedge of screen angle d is off by at most
+about rho times d squared times (1 minus the cone sine squared) over 8, with
+rho bounded by the page diagonal. Steps are at most pi/8 of screen angle, and
+at most 192 wedges are used, loosening the tolerance like the strips. Near
+the minimum cone sine the grid's large cells at the apex reverse orientation
+and, in the generated test poses, sample the page over 2,000 page units off;
+while the budget holds the wedges stay within the tolerance plus float
+precision.
 
 `PageAspectLayout.Fit` uses width divided by height. Pass a positive explicit
 ratio, `0` for intrinsic content size, or let the `0.75` fallback apply when no

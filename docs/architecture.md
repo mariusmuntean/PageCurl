@@ -36,8 +36,8 @@ is cut into strips parallel to the curl axis: at the curl start, at bend steps
 that get finer towards the front/back tangent, exactly at the tangent and at
 the end of the half turn. Each strip is the page rectangle clipped by two
 parallel lines and fan-triangulated; every vertex comes from the reference
-mapping, and strips are emitted far to near, so no sort is needed. Pinned
-corners are not covered yet and throw `NotSupportedException`.
+mapping, and strips are emitted far to near, so no sort is needed. The public
+entry point throws `NotSupportedException` for pinned corners and spreads.
 
 Spread (across-hinge) strips exist behind the internal
 `PageCurlGeometry.BuildAdaptiveCore(..., allowTurnAcrossHinge: true)`; the
@@ -51,6 +51,19 @@ so its strips never overlap on screen and the reorder is a safeguard rather
 than a visible change. The shipped views still use `Build`; `PageCurlRenderer`
 has an internal switch, used only by tests and benchmarks, that draws
 adaptive meshes, and spreads only when a spread builder is passed to it.
+
+Pinned-corner (cone) wedges exist behind the same internal entry point
+(`allowPinnedCorners: true`). The cone mapping is linear along each material
+ray from the pinned corner, and its shade depends on the angle alone, so the
+page is cut into wedges around the apex: exact rays along both page edges and
+to the far corner, angular steps sized from the same texture-error bound, and
+one ring cut close to the apex, because the reference mapping gives the apex
+itself full shade. Each wedge is three triangles. The mapping preserves
+orientation, so wedges classified by projected orientation, as the grid
+classifies its triangles, always face front. Where a small cone sine wraps
+the page around the apex the overlapping layers have equal depth, so the
+wedges need no sort. The renderer uses wedges only when a cone builder is
+passed to its internal switch.
 `PageCurl.Core` exposes its internals to `PageCurl.Maui.Tests` and
 `PageCurl.Benchmarks` for that purpose; never to `PageCurl.Maui`.
 

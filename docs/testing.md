@@ -82,6 +82,17 @@ both the in-order and the reordering path exercised), and, wherever two
 triangles overlap on screen, that the one drawn first is no nearer at a common
 point of both.
 
+Pinned-corner (cone) wedge meshes have a third group over about 1,050
+generated poses on all four corners and the same page sizes, including the
+minimum cone sine and a sine of one, through the same internal builder. Besides
+the reference-mapping, tiling, crack, projected-area, vertex-count and
+allocation checks it verifies that the apex stays pinned and its full-shade
+highlight stays inside the ring cut, that every wedge faces front, that the
+far-chord texture error stays within the tolerance while the wedge budget
+holds and is never worse than both the tolerance and the 64 by 64 grid, that
+overlapping layers agree in depth within chord error, and that a hand-made
+grab behind the apex maps both sides of the angle wrap on their own branch.
+
 Golden-image checks render the renderer onto a CPU raster surface for 31
 fixed poses: each edge anchor at progress 0.1, 0.35, 0.6 and 0.9, diagonal
 and automatic-corner pulls, the four pinned corners, spread turns forward and
@@ -104,9 +115,10 @@ same machine. A second pass renders the 23 single-page edge cases with
 adaptive strip meshes and compares them against the same references and
 tolerance; there are no separate adaptive references. A third pass renders
 the two spread cases with spread strip meshes, through the internal Core
-builder, against the same references. On the CPU raster path a `SolidColor` backside renders black
-because vertex colors modulate the black paint when no shader is set; the
-references record this current behavior.
+builder, against the same references. A fourth pass renders the four
+pinned-corner cases with cone wedges the same way. On the CPU raster path a
+`SolidColor` backside renders black because vertex colors modulate the black
+paint when no shader is set; the references record this current behavior.
 
 Continuations run on one pumped UI thread. Cancellation tests distinguish a
 cancelled caller wait from completion of serialized capture cleanup; disposal
