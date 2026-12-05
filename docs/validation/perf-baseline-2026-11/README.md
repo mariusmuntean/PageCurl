@@ -66,6 +66,8 @@ above) agreed within 5% everywhere. Treat differences under about 7% on the
 
 Not yet recorded. G4, R6 and X1 stay gated until this table holds completed
 runs on a recent iPhone, a mid-range Android device and a Mac.
+G4 also needs each device's runs with adaptive meshes; see
+[the G4 record](../g4-2026-12/README.md#device-evidence-needed-maintainer).
 
 Procedure, per device, with a Release build of the demo:
 

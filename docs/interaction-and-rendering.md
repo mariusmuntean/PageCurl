@@ -92,6 +92,18 @@ and, in the generated test poses, sample the page over 2,000 page units off;
 while the budget holds the wedges stay within the tolerance plus float
 precision.
 
+Renderers draw the grid unless `PageCurlOptions.Tessellation` is
+`PageMeshTessellation.Adaptive`; the default, `Auto`, currently means the grid
+and switches to adaptive meshes only after device measurements confirm them.
+Adaptive frames render the 31 golden poses within the same tolerance as the
+grid. On a CPU raster surface the mesh's shape matters as much as its size:
+the rasterizer walks every triangle one scanline at a time, and the long, thin
+wedge triangles of a pinned-corner turn cross about 60% more scanlines than the
+grid's compact cells for the same area, so a cone frame rasterizes about 9%
+slower on the CPU even though building and submitting it is about 30 times
+cheaper. Edge and spread strips do not show this. Whether thin wedges cost
+anything on GPU rasterizers is part of the device evidence G4 still needs.
+
 `PageAspectLayout.Fit` uses width divided by height. Pass a positive explicit
 ratio, `0` for intrinsic content size, or let the `0.75` fallback apply when no
 intrinsic size exists.

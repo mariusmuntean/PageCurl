@@ -47,9 +47,7 @@ cylinder mapping, as in `Build`. Each stream records its strips; when the
 rotation breaks non-decreasing mean depth, the few strips are reordered
 through a fixed scratch array. Each stream lies on one side of the tangent,
 so its strips never overlap on screen and the reorder is a safeguard rather
-than a visible change. The shipped views still use `Build`; `PageCurlRenderer`
-has an internal switch, used only by tests and benchmarks, that draws
-adaptive meshes, and spreads only when a spread builder is passed to it.
+than a visible change.
 
 Pinned-corner (cone) wedges are built by the public `BuildAdaptive` as well
 (internal `allowPinnedCorners: true` before 2026-12-05). The cone mapping is
@@ -61,10 +59,26 @@ itself full shade. Each wedge is three triangles. The mapping preserves
 orientation, so wedges classified by projected orientation, as the grid
 classifies its triangles, always face front. Where a small cone sine wraps
 the page around the apex the overlapping layers have equal depth, so the
-wedges need no sort. The renderer uses wedges only when a cone builder is
-passed to its internal switch.
-`PageCurl.Core` exposes its internals to `PageCurl.Maui.Tests` and
-`PageCurl.Benchmarks` for that purpose; never to `PageCurl.Maui`.
+wedges need no sort.
+
+`PageCurlOptions.Tessellation` selects the renderer's mesh:
+`PageMeshTessellation.Grid` (`Build`), `Adaptive` (`BuildAdaptive`) or `Auto`,
+the default, which lets the library choose. `PageCurlRenderer` resolves
+`Auto` through the internal constant `PageCurlRenderer.AutoTessellation`,
+which is `Grid`. Adaptive meshes become the default only after device
+evidence (plan item G4, a Gate), so the shipped views draw the grid exactly as
+before; `PageTurnView.ActiveTessellation` reports the resolved choice. In
+adaptive mode the renderer builds every active turn (edge, spread and pinned
+corner) with the public `BuildAdaptive`, allocates no grid buffer, and sizes
+its Skia point, UV and color arrays to the adaptive capacity (2,376 vertices
+per stream instead of 26,112 for the 64 by 64 grid), so each frame converts
+and copies about a tenth of the data. `PageCurlView` and `PageSpreadView`
+create their renderers with default options and so use `Auto`. The option
+does not change `Build`, `BuildAdaptive` or `PageMeshBuffer`.
+The renderer keeps the G1 to G3 comparison constructors (grid fallback,
+grid-sized arrays) for tests and benchmarks. `PageCurl.Core` exposes its
+internals to `PageCurl.Maui.Tests` and `PageCurl.Benchmarks` for that purpose;
+never to `PageCurl.Maui`.
 
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or

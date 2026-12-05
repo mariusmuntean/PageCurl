@@ -62,6 +62,13 @@ and immediate hide/re-entry; reconnects preserve serialized capture cleanup.
 Renderer checks draw idle and active frames onto a CPU raster canvas, keep
 caller images alive through resource release, and bound warmed frame
 allocations to Skia's per-draw vertex wrappers.
+Tessellation checks require `PageMeshTessellation.Auto` to resolve to the
+grid for `PageTurnView`, `PageCurlView` and `PageSpreadView` (the shipped
+default until G4's device gate), reject undefined values, and leave `Build`
+and `BuildAdaptive` output unchanged by the option. In adaptive mode, edge,
+spread and pinned-corner frames must equal the G1 to G3 comparison renderer
+pixel for pixel while the Skia arrays are sized to the adaptive capacity, and
+warmed adaptive frames must allocate only the two vertex wrappers.
 
 Adaptive strip meshes have their own property group over about 1,600
 generated edge poses, including 16 by 12 and 20000 by 30000 pages: every
@@ -118,7 +125,9 @@ adaptive strip meshes and compares them against the same references and
 tolerance; there are no separate adaptive references. A third pass renders
 the two spread cases with spread strip meshes, through the internal Core
 builder, against the same references. A fourth pass renders the four
-pinned-corner cases with cone wedges the same way. On the CPU raster path a
+pinned-corner cases with cone wedges the same way. A fifth pass renders all
+31 cases, idle included, with the renderer in adaptive mode
+(`PageMeshTessellation.Adaptive`) against the same references. On the CPU raster path a
 `SolidColor` backside renders black because vertex colors modulate the black
 paint when no shader is set; the references record this current behavior.
 
@@ -155,6 +164,8 @@ renderer's diagnostics when it moves on or is switched off. Its scripted run
 must complete 20 programmatic turns through the Previous/Next command path
 (forward to the last page, back, forward again) and report frame times; the
 fixture logs `PERF_SCRIPTED_RUN` for reference, not as a device result.
+The overlay's mesh line must report the grid on the Single scene (the
+resolved default) and label adaptive meshes distinctly.
 
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.
@@ -192,7 +203,10 @@ checks exercise the shipping configuration. Microsoft also recommends
 `tests/PageCurl.Benchmarks` is a Stopwatch harness (no extra package
 dependencies) for `Build` on edge, spread and cone poses at 64 by 64 and 24 by
 32, `PageCurlRenderer` frames on a 1170 by 1560 CPU raster surface, idle
-frames, `SKVertices` copies and controller drag and settle loops. It reports
+frames, `SKVertices` copies and controller drag and settle loops, plus the
+renderer's adaptive mode and `cpu frame` scenarios that render onto an
+`SKNoDrawCanvas` (mesh build, vertex conversion and vertex copy without
+rasterization, the work a GPU backend leaves on the UI thread). It reports
 median and p95 per operation over 41 samples taken round-robin across
 scenarios, allocated bytes per operation, vertex counts and the host load
 average. On macOS it requests user-interactive QoS so the thread prefers
