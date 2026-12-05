@@ -92,6 +92,7 @@ public sealed class FixturePage : ContentPage
             await SceneSwitchTimingTests.RunAsync(window, _results);
             await DemoRegressionTests.RunAsync(window, _results);
             await PerformanceOverlayTests.RunAsync(window, _results);
+            await TextureUploadTests.RunAsync(window, _results);
             await ReaderExampleTests.RunAsync(window, _results);
         }
         catch (Exception exception) { _results.Add("FAIL demo " + exception); }

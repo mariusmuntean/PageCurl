@@ -319,6 +319,9 @@ public sealed class PageTurnView : SKGLView
     /// </summary>
     public PageMeshTessellation ActiveTessellation => _renderer.Tessellation;
 
+    /// <summary>The renderer behind this view, for tests and diagnostics.</summary>
+    internal PageCurlRenderer PageRenderer => _renderer;
+
     /// <summary>
     /// Gets the pixel dimensions of the most recently painted surface. It is
     /// zero until the view has produced its first paint frame.

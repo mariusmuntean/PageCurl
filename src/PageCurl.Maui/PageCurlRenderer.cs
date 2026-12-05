@@ -32,6 +32,13 @@ internal sealed class PageCurlRenderer
     /// </summary>
     internal const PageMeshTessellation AutoTessellation = PageMeshTessellation.Grid;
 
+    /// <summary>
+    /// Internal switch for plan item R1: whether renderers upload GPU copies of
+    /// the page images, with mipmaps, on idle frames. It applies only when a
+    /// frame has a live <see cref="GRContext"/>; raster surfaces never upload.
+    /// </summary>
+    internal const bool PreUploadTexturesByDefault = true;
+
     private static readonly AdaptiveMeshBuilder PublicAdaptiveBuilder = PageCurlGeometry.BuildAdaptive;
     private readonly PageCurlOptions _options;
     private PageMeshBuffer? _meshBuffer;
@@ -55,6 +62,7 @@ internal sealed class PageCurlRenderer
     private SKImage? _backShaderImage;
     private int _previousFrontVertexCount;
     private int _previousBackVertexCount;
+    private PageTextureCache _textures = new();
 
     /// <summary>Draws the mesh selected by <see cref="PageCurlOptions.Tessellation"/>.</summary>
     public PageCurlRenderer(PageCurlOptions options)
@@ -177,6 +185,24 @@ internal sealed class PageCurlRenderer
     /// <summary>Whether the last active frame was drawn from the adaptive buffer.</summary>
     internal bool LastFrameUsedAdaptiveMesh { get; private set; }
 
+    /// <summary>
+    /// Whether idle frames with a live <see cref="GRContext"/> upload GPU copies
+    /// of the page images (plan item R1). Defaults to <see cref="PreUploadTexturesByDefault"/>.
+    /// </summary>
+    internal bool PreUploadTextures { get; set; } = PreUploadTexturesByDefault;
+
+    /// <summary>The GPU copies this renderer owns.</summary>
+    internal PageTextureCache Textures => _textures;
+
+    /// <summary>Test seam: replaces the GPU uploader. Disposes the current copies.</summary>
+    internal void UseTextureCache(PageTextureCache textures)
+    {
+        ArgumentNullException.ThrowIfNull(textures);
+        ReleaseShaders();
+        _textures.Clear();
+        _textures = textures;
+    }
+
     /// <summary>Builds an adaptive mesh with the signature of <see cref="PageCurlGeometry.BuildAdaptive"/>.</summary>
     internal delegate void AdaptiveMeshBuilder(
         PageAdaptiveMeshBuffer buffer,
@@ -192,26 +218,47 @@ internal sealed class PageCurlRenderer
 
     /// <summary>
     /// Draws a frame. <paramref name="context"/> is the surface's GPU context,
-    /// or null for raster surfaces; it does not change output.
+    /// or null for raster surfaces. With a live <see cref="GRContext"/>, idle
+    /// frames upload mipmapped GPU copies of the page images and later frames
+    /// draw those copies; the pixels are the same.
     /// </summary>
-    public void Render(SKCanvas canvas, GRRecordingContext? context, in PageCurlRenderFrame frame)
+    public void Render(SKCanvas canvas, GRRecordingContext? context, in PageCurlRenderFrame frame) =>
+        RenderWithTextureContext(canvas, TextureContextOf(context), in frame);
+
+    /// <summary>
+    /// Draws a frame with an explicit texture context: the object the cache
+    /// keys GPU copies by and passes to its uploader, or null for no copies.
+    /// </summary>
+    internal void RenderWithTextureContext(SKCanvas canvas, object? textureContext, in PageCurlRenderFrame frame)
     {
-        _ = context;
         EnsureResources();
+        var snapshot = frame.Snapshot;
+        if (_textures.Update(
+                PreUploadTextures ? textureContext : null,
+                snapshot.State == PageTurnState.Idle,
+                frame.FrontImage,
+                frame.BackImage,
+                frame.UnderPageImage,
+                frame.PreviousPageImage))
+        {
+            // A shader may still reference a disposed copy.
+            ReleaseShaders();
+        }
+
+        var frontImage = _textures.Resolve(frame.FrontImage);
         canvas.Clear(frame.SurfaceColor);
 
         var viewport = frame.ContentViewport;
         var pageRect = ToSkRect(viewport);
         var pageSize = viewport.Size;
-        var snapshot = frame.Snapshot;
         var underPageImage = snapshot.Direction == PageTurnDirection.Backward
             ? frame.PreviousPageImage ?? frame.UnderPageImage
             : frame.UnderPageImage;
-        DrawImage(canvas, underPageImage, pageRect);
+        DrawImage(canvas, _textures.Resolve(underPageImage), pageRect);
 
         if (snapshot.State == PageTurnState.Idle)
         {
-            DrawImage(canvas, frame.FrontImage, pageRect);
+            DrawImage(canvas, frontImage, pageRect);
             return;
         }
 
@@ -250,7 +297,7 @@ internal sealed class PageCurlRenderer
             canvas,
             frontVertices,
             frontVertexCount,
-            frame.FrontImage,
+            frontImage,
             PageBacksideMode.CustomContent,
             1,
             SKColors.White,
@@ -265,8 +312,8 @@ internal sealed class PageCurlRenderer
             ref _previousFrontVertexCount);
         var backsideImage = frame.BacksideMode switch
         {
-            PageBacksideMode.MirroredFront => frame.FrontImage,
-            PageBacksideMode.CustomContent => frame.BackImage ?? frame.FrontImage,
+            PageBacksideMode.MirroredFront => frontImage,
+            PageBacksideMode.CustomContent => _textures.Resolve(frame.BackImage) ?? frontImage,
             _ => null,
         };
         DrawMesh(
@@ -298,12 +345,9 @@ internal sealed class PageCurlRenderer
 
     public void ReleaseResources()
     {
-        _frontShader?.Dispose();
-        _frontShader = null;
-        _frontShaderImage = null;
-        _backShader?.Dispose();
-        _backShader = null;
-        _backShaderImage = null;
+        ReleaseShaders();
+        // Internal GPU copies only; caller images are never disposed.
+        _textures.Clear();
         _frontPaint?.Dispose();
         _frontPaint = null;
         _backPaint?.Dispose();
@@ -313,6 +357,21 @@ internal sealed class PageCurlRenderer
         _placeholderPaint?.Dispose();
         _placeholderPaint = null;
     }
+
+    private void ReleaseShaders()
+    {
+        _frontShader?.Dispose();
+        _frontShader = null;
+        _frontShaderImage = null;
+        _backShader?.Dispose();
+        _backShader = null;
+        _backShaderImage = null;
+    }
+
+    // Copies need a direct context that can still create textures. Any other
+    // recording context, and an abandoned one, draws the caller's images.
+    private static GRContext? TextureContextOf(GRRecordingContext? context) =>
+        context is GRContext direct && !direct.IsAbandoned ? direct : null;
 
     private void DrawImage(SKCanvas canvas, SKImage? image, SKRect destination)
     {
