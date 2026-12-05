@@ -99,6 +99,28 @@ upload. The internal constant `PageCurlRenderer.PreUploadTexturesByDefault`
 comparisons. `PageCurl.Maui` exposes its internals to `PageCurl.Apple.Tests`
 so the native fixture can check copies on real GL and Metal contexts.
 
+Settling is driven by an internal frame clock (`IFrameClock`, plan item R2)
+that runs only between the start of a settle and its end, cancellation or
+handler teardown; an idle view runs no loop. `FrameClock.CreateDefault` picks
+a display-synchronized clock per platform: a `CADisplayLink` on iOS and Mac
+Catalyst (with `PreferredFrameRateRange`), the UI thread's `Choreographer` on
+Android and `CompositionTarget.Rendering` on Windows. The neutral target keeps
+the 16 ms dispatcher timer, which the internal switch
+`FrameClock.UseDisplayClockByDefault = false` restores everywhere. Each run
+creates its own native source (link, frame callback or event handler) and a
+session token; a native callback with a stale token ends its source instead
+of reaching the view, so a stopped run cannot advance a new one. `Start`,
+`Stop` and `Dispose` are thread-safe: run state is guarded by a lock, native
+work is marshalled to the UI thread, and the view's frame callback runs
+outside the lock so completion handlers may stop or start runs. Display frames
+pass through `FramePacer`, which keeps delivered frames on vsync and caps
+their average rate (every other frame at 120 Hz, two of three at 90 Hz) and
+does not burst after a stall. The cap is 60 frames per second, today's rate;
+120 is behind the internal switch `FrameClock.HighRefreshRateByDefault`
+(false) until device evidence (R2's Gate). Physics are unchanged: each tick
+samples `AnimationTimestampProvider` and passes the elapsed time to
+`PageTurnController.Tick`, as the timer did.
+
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or
 navigation semantics.

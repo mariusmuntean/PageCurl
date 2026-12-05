@@ -72,6 +72,22 @@ context loss dispose every copy while every caller image stays alive;
 uploads that return the source or fail are neither owned nor retried; copies
 draw the same pixels as their sources; warmed frames with copies allocate
 nothing extra; and switching the path off restores today's drawing.
+Frame clock checks (`FrameClockTests`, plan item R2) drive a manual clock
+and the neutral dispatcher fallback: the defaults are the display clock with
+a 60 fps cap and the 16 ms timer on the neutral target; the pacer keeps every
+frame of a jittered 60 Hz display, caps 75 to 240 Hz displays at 60 fps
+without skipping more than one extra vsync in a row, allows 120 fps only when
+enabled, drops repeated timestamps and does not burst after a stall; a run
+ends when the view's callback returns false, on `Stop` (stale native frames
+are ignored and end their source) and on `Dispose`; a callback can stop and
+restart the clock; `Stop` from another thread during a frame neither blocks
+nor lets the frame continue; concurrent start, stop and dispose leave no
+native run; steady frames allocate nothing. View checks prove an idle view
+creates no clock, programmatic and gesture turns settle on one clock that
+stops when idle, cancelling stops it at once, handler teardown stops and
+disposes it (a queued native frame cannot advance the controller) and a
+reconnected view creates a new one, and the dispatcher fallback's timer stops
+on its next tick after teardown.
 Tessellation checks require `PageMeshTessellation.Auto` to resolve to the
 grid for `PageTurnView`, `PageCurlView` and `PageSpreadView` (the shipped
 default until G4's device gate), reject undefined values, and leave `Build`
@@ -176,6 +192,13 @@ must complete 20 programmatic turns through the Previous/Next command path
 fixture logs `PERF_SCRIPTED_RUN` for reference, not as a device result.
 The overlay's mesh line must report the grid on the Single scene (the
 resolved default) and label adaptive meshes distinctly.
+
+Frame clock probes (plan item R2) settle a turn on the GL view with the
+display link, the dispatcher timer and the gated 120 Hz setting. Each must
+create no clock while idle, use a `CADisplayLink` asking for at most 60 (or
+120) fps, and leave no link or tick 150 ms after the turn settles. A teardown
+mid-settle must dispose the clock and invalidate the link. Tick intervals are
+logged as `PERF_R2` for reference, not asserted.
 
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.

@@ -25,6 +25,18 @@ The control currently uses `SKGLView`. Apple OpenGL deprecation, GPU driver
 differences, large textures, high-DPI mesh cost, and device thermal behavior
 remain platform risks that require measurement.
 
+Turns settle on a display-synchronized clock: `CADisplayLink` on iOS and Mac
+Catalyst, `Choreographer` on Android and `CompositionTarget.Rendering` on
+Windows, created per turn and released when the turn settles or the handler
+disconnects. The library caps settling at 60 frames per second on every
+platform, as the previous 16 ms timer did. Settling above 60 on ProMotion and
+other high-refresh displays is implemented but off until device verification.
+When it is enabled, an iPhone app must also declare
+`CADisableMinimumFrameDurationOnPhone` (Boolean, `true`) in its Info.plist;
+without the key iOS limits the app's display links to 60 Hz. iPad and Mac
+need no key. The key changes the app's whole frame-rate policy, so add it only
+when the app is ready to render at 120 Hz.
+
 The iOS simulator can reject the first on-demand GL draw while its native
 window is still becoming active. `PageTurnView` schedules one generation-
 guarded retry after handler attachment. This recovers an idle page without a

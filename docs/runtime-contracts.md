@@ -19,9 +19,13 @@
   controller's `Tick` continues to request frames for that new settling turn.
   Connected wrappers preserve a turn started from a cancellation subscriber;
   disconnected wrappers reject restart requests before releasing snapshots.
-- Settling uses monotonic elapsed time between dispatcher callbacks. A delayed
-  callback advances the spring within Core's 100 ms sample limit; each new loop
-  starts a fresh clock and obsolete timer generations cannot advance a new turn.
+- Settling uses monotonic elapsed time between frame clock callbacks (display
+  link, Choreographer or CompositionTarget on devices, the dispatcher timer on
+  the neutral target), capped at 60 frames per second. A delayed callback
+  advances the spring within Core's 100 ms sample limit; each new loop starts a
+  fresh clock run and obsolete runs or timer generations cannot advance a new
+  turn. The clock runs only while a turn settles and is released on handler
+  teardown.
 - Commands rejected during an active turn preserve its presentation. A new
   pointer press cannot replace a settling turn; competing presses during an
   owned drag remain consumed without changing the owner.

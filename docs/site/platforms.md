@@ -13,6 +13,14 @@ PageCurl uses .NET 10, MAUI 10 and SkiaSharp.Views.Maui.Controls 4.150.1.
 Minimum OS values come from the projects. A compile target such as
 `net10.0-windows10.0.19041.0` is not the minimum runtime OS version.
 
+## Frame pacing
+
+Turns settle on the display's own clock (display link, Choreographer or
+CompositionTarget) at up to 60 frames per second, and no loop runs while the
+page is idle. Faster settling on 120 Hz displays is not enabled yet. When it
+is, iPhone apps will need the `CADisableMinimumFrameDurationOnPhone` Info.plist
+key set to `true`; iOS keeps an app at 60 Hz without it.
+
 ## Before shipping your reader
 
 Test on your supported hardware and OS versions. Measure frame pacing, memory
