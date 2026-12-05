@@ -79,7 +79,10 @@ Near the tangent the sheet is seen edge-on, so a small screen error moves the
 sampled texture a long way; the steps are finest there and grow away from it.
 At most 96 steps are used on each side of the tangent; when a very large page
 or radius would need more, the tolerance is loosened until the steps fit. On a
-1170 by 1560 page this gives about 1.2k vertices instead of 25k.
+1170 by 1560 page this gives about 1.2k vertices instead of 25k. Spread
+strips (internal until the public entry point accepts spreads) use the same
+steps around the spread mapping's tangent and the same rigid hinge rotation
+as the grid.
 
 `PageAspectLayout.Fit` uses width divided by height. Pass a positive explicit
 ratio, `0` for intrinsic content size, or let the `0.75` fallback apply when no

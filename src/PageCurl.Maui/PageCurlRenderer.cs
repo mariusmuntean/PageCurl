@@ -27,6 +27,7 @@ internal sealed class PageCurlRenderer
     private readonly PageCurlOptions _options;
     private readonly PageMeshBuffer _meshBuffer;
     private readonly PageAdaptiveMeshBuffer? _adaptiveMeshBuffer;
+    private readonly AdaptiveMeshBuilder? _spreadAdaptiveBuilder;
     private SKPaint? _frontPaint;
     private SKPaint? _backPaint;
     private SKPaint? _imagePaint;
@@ -56,9 +57,22 @@ internal sealed class PageCurlRenderer
     /// The shipped views use the grid.
     /// </summary>
     internal PageCurlRenderer(PageCurlOptions options, bool useAdaptiveMesh)
+        : this(options, useAdaptiveMesh, spreadAdaptiveBuilder: null)
+    {
+    }
+
+    /// <summary>
+    /// As the adaptive switch above; spread turns also use adaptive meshes when
+    /// <paramref name="spreadAdaptiveBuilder"/> is given. Spread strips exist
+    /// only behind an internal Core entry point, which tests and benchmarks
+    /// can pass here; the public <see cref="PageCurlGeometry.BuildAdaptive"/>
+    /// still rejects spreads.
+    /// </summary>
+    internal PageCurlRenderer(PageCurlOptions options, bool useAdaptiveMesh, AdaptiveMeshBuilder? spreadAdaptiveBuilder)
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
+        _spreadAdaptiveBuilder = useAdaptiveMesh ? spreadAdaptiveBuilder : null;
         _meshBuffer = new PageMeshBuffer(options);
         _adaptiveMeshBuffer = useAdaptiveMesh ? new PageAdaptiveMeshBuffer() : null;
         var frontCapacity = Math.Max(_meshBuffer.FrontVertices.Length, _adaptiveMeshBuffer?.FrontVertices.Length ?? 0);
@@ -79,6 +93,13 @@ internal sealed class PageCurlRenderer
 
     /// <summary>Whether the last active frame was drawn from the adaptive buffer.</summary>
     internal bool LastFrameUsedAdaptiveMesh { get; private set; }
+
+    /// <summary>Builds an adaptive mesh with the signature of <see cref="PageCurlGeometry.BuildAdaptive"/>.</summary>
+    internal delegate void AdaptiveMeshBuilder(
+        PageAdaptiveMeshBuffer buffer,
+        System.Numerics.Vector2 pageSize,
+        CurlPose pose,
+        PageCurlOptions options);
 
     /// <summary>
     /// Draws a frame. <paramref name="context"/> is the surface's GPU context,
@@ -109,9 +130,19 @@ internal sealed class PageCurlRenderer
         int frontVertexCount;
         MeshVertex[] backVertices;
         int backVertexCount;
-        if (_adaptiveMeshBuffer is not null && !_options.TurnAcrossHinge && !frame.Pose.LockedAnchor.IsCorner())
+        if (_adaptiveMeshBuffer is not null
+            && !frame.Pose.LockedAnchor.IsCorner()
+            && (!_options.TurnAcrossHinge || _spreadAdaptiveBuilder is not null))
         {
-            PageCurlGeometry.BuildAdaptive(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
+            if (_options.TurnAcrossHinge)
+            {
+                _spreadAdaptiveBuilder!(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
+            }
+            else
+            {
+                PageCurlGeometry.BuildAdaptive(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
+            }
+
             frontVertices = _adaptiveMeshBuffer.FrontVertices;
             frontVertexCount = _adaptiveMeshBuffer.FrontVertexCount;
             backVertices = _adaptiveMeshBuffer.BackVertices;

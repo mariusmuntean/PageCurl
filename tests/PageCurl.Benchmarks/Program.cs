@@ -106,6 +106,26 @@ internal static class Program
         yield return AdaptiveBuildScenario("build adaptive edge", PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f));
         yield return AdaptiveBuildScenario("build adaptive edge straight", PageAnchor.Left, new(w, h * 0.5f), new(w * 0.5f, h * 0.5f));
         yield return RenderScenario("render adaptive edge", grid64, false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), adaptive: true);
+
+        // G2: spread strips, through the internal Core builder. The first pose
+        // is the "build spread" pose, past the 50% threshold; the second is
+        // before it. Both have a turned-over part and take the reorder path.
+        yield return AdaptiveSpreadBuildScenario("build adaptive spread", new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f));
+        yield return AdaptiveSpreadBuildScenario("build adaptive spread early", new(w, h * 0.5f), new(w * 0.4f, h * 0.45f));
+        yield return RenderScenario("render adaptive spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), adaptive: true);
+    }
+
+    private static void BuildAdaptiveSpread(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
+        PageCurlGeometry.BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: true);
+
+    private static Scenario AdaptiveSpreadBuildScenario(string name, Vector2 grab, Vector2 pointer)
+    {
+        var options = new PageCurlOptions { TurnAcrossHinge = true };
+        var buffer = new PageAdaptiveMeshBuffer();
+        var pose = Pose(options, PageAnchor.Left, grab, pointer, out _);
+        BuildAdaptiveSpread(buffer, PageSize, pose, options);
+        var detail = $"vertices={buffer.FrontVertexCount + buffer.BackVertexCount} capacity={buffer.FrontVertices.Length} reordered={buffer.LastBuildReorderedStrips}";
+        return new Scenario(name, 200, () => BuildAdaptiveSpread(buffer, PageSize, pose, options), detail);
     }
 
     private static Scenario AdaptiveBuildScenario(string name, PageAnchor anchor, Vector2 grab, Vector2 pointer)
@@ -140,7 +160,7 @@ internal static class Program
     private static Scenario RenderScenario(string name, PageCurlOptions mesh, bool spread, PageAnchor? anchor, Vector2 grab, Vector2 pointer, bool adaptive = false)
     {
         var options = new PageCurlOptions { MeshColumns = mesh.MeshColumns, MeshRows = mesh.MeshRows, TurnAcrossHinge = spread };
-        var renderer = new PageCurlRenderer(options, adaptive);
+        var renderer = new PageCurlRenderer(options, adaptive, adaptive && spread ? BuildAdaptiveSpread : null);
         var canvasWidth = spread ? (int)PageSize.X * 2 : (int)PageSize.X;
         var viewport = new PageViewportRect(new Vector2(spread ? PageSize.X : 0, 0), PageSize);
         var surface = SKSurface.Create(new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul));

@@ -36,10 +36,23 @@ is cut into strips parallel to the curl axis: at the curl start, at bend steps
 that get finer towards the front/back tangent, exactly at the tangent and at
 the end of the half turn. Each strip is the page rectangle clipped by two
 parallel lines and fan-triangulated; every vertex comes from the reference
-mapping, and strips are emitted far to near, so no sort is needed. Spreads and
-pinned corners are not covered yet and throw `NotSupportedException`. The
-shipped views still use `Build`; `PageCurlRenderer` has an internal switch,
-used only by tests and benchmarks, that draws adaptive meshes.
+mapping, and strips are emitted far to near, so no sort is needed. Pinned
+corners are not covered yet and throw `NotSupportedException`.
+
+Spread (across-hinge) strips exist behind the internal
+`PageCurlGeometry.BuildAdaptiveCore(..., allowTurnAcrossHinge: true)`; the
+public `BuildAdaptive` still throws `NotSupportedException` for spreads,
+because accepting them changes an existing G1 assertion and needs maintainer
+approval. The rigid hinge rotation is applied to every strip vertex after the
+cylinder mapping, as in `Build`. Each stream records its strips; when the
+rotation breaks non-decreasing mean depth, the few strips are reordered
+through a fixed scratch array. Each stream lies on one side of the tangent,
+so its strips never overlap on screen and the reorder is a safeguard rather
+than a visible change. The shipped views still use `Build`; `PageCurlRenderer`
+has an internal switch, used only by tests and benchmarks, that draws
+adaptive meshes, and spreads only when a spread builder is passed to it.
+`PageCurl.Core` exposes its internals to `PageCurl.Maui.Tests` and
+`PageCurl.Benchmarks` for that purpose; never to `PageCurl.Maui`.
 
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or

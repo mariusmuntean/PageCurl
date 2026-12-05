@@ -102,7 +102,9 @@ them. Regenerate references only deliberately with
 them separately. Regeneration exits nonzero and is byte-reproducible on the
 same machine. A second pass renders the 23 single-page edge cases with
 adaptive strip meshes and compares them against the same references and
-tolerance; there are no separate adaptive references. On the CPU raster path a `SolidColor` backside renders black
+tolerance; there are no separate adaptive references. A third pass renders
+the two spread cases with spread strip meshes, through the internal Core
+builder, against the same references. On the CPU raster path a `SolidColor` backside renders black
 because vertex colors modulate the black paint when no shader is set; the
 references record this current behavior.
 
