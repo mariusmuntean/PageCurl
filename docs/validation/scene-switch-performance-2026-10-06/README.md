@@ -71,6 +71,35 @@ within 300 ms. The live-view probe likewise awaits attachment and layout before
 explicit capture, as required by the snapshot contract. Full navigation,
 endpoints, animations, layout, color/alpha, cancellation and failure checks remain.
 
+## Follow-up: intermittent ordering failure (2026-12-05)
+
+CI run 47539389452 (`bef6e92`, attempt 1) failed "Single->Spread automatic
+capture blocked scene dispatch (0)" and run 47542793358 (`24c89e6`) failed
+"Spread->Content ... (-1)", each with `captures=1` (35.6 and 32.6 ms) and a
+96-107 ms next dispatch; earlier runs passed. The first failure predates R3,
+so the single-pass capture did not cause it.
+
+Finding: test timing, not a library defect. The check probes the next
+dispatch with `Task.Delay(1)`, while automatic refreshes wait `Task.Yield()`
+plus `Task.Delay(16)`. Both are .NET timers, delivered through the thread
+pool. Locally the probe fires about 1.3 ms after the click handler and all
+16 checks pass in six runs (three unmodified during heavy CPU load, three
+with timestamp logging only). In an
+uncommitted probe build that kept the thread pool busy for 40 ms after each
+click, four of the 16 checks failed with the CI signature (`captures=1` or
+`2`, about 33 ms each): the captures started 40-74 ms after the click, so the
+library still waited its full delay, but the probe's 1 ms timer was serviced
+after the library's 16 ms timer. A loaded CI runner can delay timer delivery
+the same way. The library's capture continuation is posted to the UI thread
+behind work already queued there.
+
+Not changed: replacing the probe with a timer-free dispatch (`Task.Yield()`)
+would no longer detect a capture scheduled 1-15 ms after the switch, which
+loosens the check. The check and its condition stay as they are, and the
+failure can recur on a slow runner. Locally, the unrelated reader
+accessibility-traversal journey also failed in all seven runs on this Mac;
+CI passes it.
+
 ## Completed validation
 
 Environment: .NET SDK 10.0.401, workload set 10.0.401.1, MAUI 10.0.110,
