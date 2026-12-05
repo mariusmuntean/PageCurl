@@ -118,9 +118,13 @@ internal static class PageCurlRendererTests
         var points = new SKPoint[16];
         var colors = new SKColor[points.Length];
         SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
-        var wrapperBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        long wrapperBytes;
+        using (AllocationWindow.Begin())
+        {
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
+            wrapperBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        }
 
         foreach (var turn in TurnKinds())
         {
@@ -133,11 +137,14 @@ internal static class PageCurlRendererTests
             for (var i = 0; i < 5; i++) renderer.Render(surface.Canvas, null, frame);
 
             long maxBytes = 0;
-            for (var i = 0; i < 50; i++)
+            using (AllocationWindow.Begin())
             {
-                before = GC.GetAllocatedBytesForCurrentThread();
-                renderer.Render(surface.Canvas, null, frame);
-                maxBytes = Math.Max(maxBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+                for (var i = 0; i < 50; i++)
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    renderer.Render(surface.Canvas, null, frame);
+                    maxBytes = Math.Max(maxBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+                }
             }
 
             TestAssert.True(renderer.LastFrameUsedAdaptiveMesh, $"{turn.Name}: adaptive mode drew the grid.");
@@ -250,17 +257,20 @@ internal static class PageCurlRendererTests
         var points = new SKPoint[renderer.MeshBuffer.FrontVertices.Length];
         var colors = new SKColor[points.Length];
         SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
-        var wrapperBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-
         var frame = CreateFrame(viewport, front, under, controller);
+        long wrapperBytes;
         long maxBytes = 0;
-        for (var i = 0; i < 50; i++)
+        using (AllocationWindow.Begin())
         {
-            before = GC.GetAllocatedBytesForCurrentThread();
-            renderer.Render(surface.Canvas, null, frame);
-            maxBytes = Math.Max(maxBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
+            wrapperBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            for (var i = 0; i < 50; i++)
+            {
+                before = GC.GetAllocatedBytesForCurrentThread();
+                renderer.Render(surface.Canvas, null, frame);
+                maxBytes = Math.Max(maxBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
         }
 
         TestAssert.True(

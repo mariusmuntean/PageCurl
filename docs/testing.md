@@ -96,6 +96,14 @@ spread and pinned-corner frames must equal the G1 to G3 comparison renderer
 pixel for pixel while the Skia arrays are sized to the adaptive capacity, and
 warmed adaptive frames must allocate only the two vertex wrappers.
 
+Allocation checks in the MAUI runner measure inside `AllocationWindow`: a
+blocking collection first, then a no-GC region, because
+`GC.GetAllocatedBytesForCurrentThread` can jump by up to about 8 KB across
+code that allocates nothing while a background gen2 collection is running.
+The runner also disables tiered compilation, so a one-time tiered re-JIT
+cannot allocate inside a measured frame; warm-up calls get final code.
+Thresholds are unchanged, and a collection inside a window fails the check.
+
 Adaptive strip meshes have their own property group over about 1,600
 generated edge poses, including 16 by 12 and 20000 by 30000 pages: every
 vertex equals the reference mapping, the front/back split lies on the tangent,

@@ -189,6 +189,35 @@ operation are identical in every scenario and every pair.
 Not run: `tools/test-quick-start.sh` (no documented example changed),
 `tools/ios-smoke.sh`, Windows, devices.
 
+## Follow-up: flaky allocation check (2026-12-05)
+
+CI run 47531595407 (`094d5a0`, job `mobile`, macOS arm64) failed
+`Warmed_frames_with_copies_allocate_nothing_extra` with 7,880 bytes; the
+next two runs with the same code passed. The library did not allocate; the
+measurement was disturbed by two runtime effects, both reproduced on this
+Mac by running the built MAUI test runner 10 at a time:
+
+- A background gen2 collection still running from earlier groups makes
+  `GC.GetAllocatedBytesForCurrentThread` jump by up to about 8 KB across code
+  that allocates nothing (a probe measured 548 jumps, max 8,088 bytes, without
+  settling and none after a blocking collection plus a no-GC region; none
+  with `DOTNET_gcConcurrent=0`). This explains the CI value and the local
+  2,384 and 8,040 extra bytes.
+- A one-time 48-byte allocation in one frame while tiered compilation
+  replaces code (frame 36 to 61 of a loop, varying with load). A loop of
+  `DrawMesh` alone shows it; loops of its Skia calls or its vertex loop alone
+  do not. None in 80 runs each with `DOTNET_TieredCompilation=0` or
+  `DOTNET_TieredPGO=0`, 30 with `DOTNET_TieredPGO_InstrumentOnlyHotCode=0`;
+  30 of 30 runs with `DOTNET_TC_OnStackReplacement=0`. It recurs in no
+  later frame of a 2,000-frame loop.
+
+Fix (test harness only, thresholds and assertions unchanged): the allocation
+checks in `PageCurlRendererTests`, `PageTextureCacheTests` and
+`FrameClockTests` measure inside `AllocationWindow`, and the MAUI test project
+runs without tiered compilation. Before: 9 of 40 runs failed (renderer,
+idle and active R1 checks); with the window alone 13 of 160 failed (48-byte
+case only). After both: 200 of 200 runs passed.
+
 ## Risks for device validation
 
 - On Android, `SKGLView` paints on its GL thread while handler teardown runs

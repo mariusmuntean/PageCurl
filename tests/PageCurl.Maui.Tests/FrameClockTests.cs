@@ -326,9 +326,14 @@ internal static class FrameClockTests
         TestAssert.True(clock.Start(() => ++calls > 0));
         for (var frame = 0; frame < 32; frame++) clock.Fire();
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var frame = 0; frame < 256; frame++) clock.Fire();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        long allocated;
+        using (AllocationWindow.Begin())
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var frame = 0; frame < 256; frame++) clock.Fire();
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
         TestAssert.Equal(0L, allocated);
         TestAssert.True(calls > 100, $"Only {calls} paced frames were delivered.");
     }

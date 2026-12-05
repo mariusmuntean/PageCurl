@@ -335,11 +335,14 @@ internal static class PageTextureCacheTests
         var idle = IdleFrame(front, null, under, null) with { ContentViewport = viewport };
         for (var i = 0; i < 3; i++) renderer.RenderWithTextureContext(surface.Canvas, Context, idle);
         long idleBytes = 0;
-        for (var i = 0; i < 20; i++)
+        using (AllocationWindow.Begin())
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            renderer.RenderWithTextureContext(surface.Canvas, Context, idle);
-            idleBytes = Math.Max(idleBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 20; i++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                renderer.RenderWithTextureContext(surface.Canvas, Context, idle);
+                idleBytes = Math.Max(idleBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
         }
 
         TestAssert.Equal(0L, idleBytes);
@@ -352,15 +355,19 @@ internal static class PageTextureCacheTests
         var points = new SKPoint[renderer.MeshBuffer.FrontVertices.Length];
         var colors = new SKColor[points.Length];
         SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
-        var start = GC.GetAllocatedBytesForCurrentThread();
-        SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
-        var wrapperBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        long wrapperBytes;
         long activeBytes = 0;
-        for (var i = 0; i < 50; i++)
+        using (AllocationWindow.Begin())
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            renderer.RenderWithTextureContext(surface.Canvas, Context, active);
-            activeBytes = Math.Max(activeBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            SKVertices.CreateCopy(SKVertexMode.Triangles, points, points, colors).Dispose();
+            wrapperBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            for (var i = 0; i < 50; i++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                renderer.RenderWithTextureContext(surface.Canvas, Context, active);
+                activeBytes = Math.Max(activeBytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
         }
 
         TestAssert.True(

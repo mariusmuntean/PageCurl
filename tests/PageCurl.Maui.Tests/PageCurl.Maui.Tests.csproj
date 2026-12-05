@@ -8,6 +8,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      Allocation checks measure warmed frames. With tiered compilation a method
+      is re-jitted (Tier0, instrumented Tier0, Tier1) after timed call-count
+      thresholds, and that one-time transition can allocate on the calling
+      thread inside a measured frame. Without tiering every method gets its
+      final code on its first (warm-up) call. See AllocationWindow.cs.
+    -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>
