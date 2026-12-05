@@ -96,6 +96,7 @@ public sealed class FixturePage : ContentPage
             await FrameClockNativeTests.RunAsync(window, _results);
             await SnapshotCaptureTests.RunAsync(window, _results);
             await RenderBackendNativeTests.RunAsync(window, _results);
+            await MetalBackendNativeTests.RunAsync(window, _results);
             await ReaderExampleTests.RunAsync(window, _results);
         }
         catch (Exception exception) { _results.Add("FAIL demo " + exception); }

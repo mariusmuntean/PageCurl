@@ -181,6 +181,13 @@
                                     </VerticalStackLayout>
                                     <Switch x:Name="SoftwareRenderingSwitch" Grid.Column="1" Toggled="OnSoftwareRenderingToggled" SemanticProperties.Description="Draw pages on the CPU instead of the graphics card" />
                                 </Grid>
+                                <Grid x:Name="MetalRenderingOption" ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="False">
+                                    <VerticalStackLayout Spacing="1">
+                                        <Label Text="Metal drawing" FontAttributes="Bold" FontSize="13" />
+                                        <Label Text="Draw pages through Apple's Metal view to compare frame times." Style="{StaticResource QuietText}" />
+                                    </VerticalStackLayout>
+                                    <Switch x:Name="MetalRenderingSwitch" Grid.Column="1" Toggled="OnMetalRenderingToggled" SemanticProperties.Description="Draw pages with Metal instead of the default graphics view" />
+                                </Grid>
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </ScrollView>

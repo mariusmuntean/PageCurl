@@ -35,6 +35,7 @@ public partial class MainPage : ContentPage
     private readonly PageTurnHaptics _haptics = new();
     private readonly PerformanceMonitor _performance = new();
     private bool _scriptedTurnsRunning;
+    private int _launchScriptedTurns;
     private DemoPageSet? _pageSet;
     private int? _spreadContentIndex;
     private int? _backsideContentIndex;
@@ -77,6 +78,28 @@ public partial class MainPage : ContentPage
         _performance.Updated += (_, _) => UpdatePerformanceOverlay();
         EnsureResources();
         SelectScene(ShowcaseScene.Single);
+        ApplyLaunchEnvironment();
+    }
+
+    // Evidence runs on simulators and devices (simctl passes SIMCTL_CHILD_
+    // variables): PAGECURL_DEMO_GPU_API=Metal or OpenGL starts with the
+    // performance overlay and that GPU view; PAGECURL_DEMO_SCRIPTED_TURNS=<n>
+    // also runs n scripted turns on the first page and prints the report.
+    private void ApplyLaunchEnvironment()
+    {
+        if (Enum.TryParse<PageGpuApi>(Environment.GetEnvironmentVariable("PAGECURL_DEMO_GPU_API"), ignoreCase: true, out var api)
+            && Enum.IsDefined(api))
+        {
+            PerformanceSwitch.IsToggled = true;
+            MetalRenderingSwitch.IsToggled = api == PageGpuApi.Metal && PerformanceMonitor.MetalAvailable;
+        }
+
+        if (int.TryParse(Environment.GetEnvironmentVariable("PAGECURL_DEMO_SCRIPTED_TURNS"), NumberStyles.None, CultureInfo.InvariantCulture, out var turns)
+            && turns > 0)
+        {
+            PerformanceSwitch.IsToggled = true;
+            _launchScriptedTurns = turns;
+        }
     }
 
     protected override void OnAppearing()
@@ -89,6 +112,12 @@ public partial class MainPage : ContentPage
         UpdateResponsiveLayout(Width);
         UpdateActiveSceneContent();
         if (PerformanceSwitch.IsToggled) _performance.Start(Dispatcher, ActiveRenderer);
+        if (_launchScriptedTurns > 0)
+        {
+            var turns = _launchScriptedTurns;
+            _launchScriptedTurns = 0;
+            _ = RunLaunchScriptedTurnsAsync(turns);
+        }
     }
 
     protected override void OnDisappearing()
@@ -249,10 +278,12 @@ public partial class MainPage : ContentPage
         PerformanceOverlay.IsVisible = e.Value;
         ScriptedTurnsButton.IsVisible = e.Value;
         SoftwareRenderingOption.IsVisible = e.Value;
+        MetalRenderingOption.IsVisible = e.Value && PerformanceMonitor.MetalAvailable;
         if (!e.Value)
         {
-            // A hidden switch must not keep the CPU path on.
+            // A hidden switch must not keep the CPU or Metal path on.
             SoftwareRenderingSwitch.IsToggled = false;
+            MetalRenderingSwitch.IsToggled = false;
             _performance.Stop();
             return;
         }
@@ -274,19 +305,34 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
+    // Every scene's GPU view: SkiaSharp's default (Auto) or the Metal view the
+    // PageCurl handler hosts on iOS and Mac Catalyst. Applies while drawing on
+    // the GPU; takes effect through UsePageCurl() in MauiProgram.
+    private void OnMetalRenderingToggled(object? sender, ToggledEventArgs e)
+    {
+        var api = e.Value ? PageGpuApi.Metal : PageGpuApi.Auto;
+        SinglePageView.GpuApi = api;
+        SpreadPageView.Overlay.GpuApi = api;
+        ContentPageView.Renderer.GpuApi = api;
+        BacksidePageView.Renderer.GpuApi = api;
+        _performance.Reset();
+    }
+
     private void UpdatePerformanceOverlay()
     {
         if (PerformanceOverlay.IsVisible) PerformanceMetricsLabel.Text = _performance.Describe();
     }
 
-    private async void OnScriptedTurnsClicked(object? sender, EventArgs e)
+    private async void OnScriptedTurnsClicked(object? sender, EventArgs e) => await RunScriptedTurnsCommandAsync(20);
+
+    private async Task RunScriptedTurnsCommandAsync(int turns)
     {
         if (_scriptedTurnsRunning) return;
         _scriptedTurnsRunning = true;
         ScriptedTurnsButton.IsEnabled = false;
         try
         {
-            await RunScriptedTurnsAsync(20);
+            await RunScriptedTurnsAsync(turns);
         }
         catch (Exception ex)
         {
@@ -297,6 +343,26 @@ public partial class MainPage : ContentPage
             _scriptedTurnsRunning = false;
             ScriptedTurnsButton.IsEnabled = true;
         }
+    }
+
+    // PAGECURL_DEMO_SCRIPTED_TURNS: once the first page has painted and the
+    // surface has warmed up, run the turns and print the overlay's report.
+    private async Task RunLaunchScriptedTurnsAsync(int turns)
+    {
+        var lifecycle = _lifecycleRevision;
+        var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 10);
+        while (_pageActive && lifecycle == _lifecycleRevision && ActiveRenderer.PerformanceSnapshot.FrameCount == 0
+            && Stopwatch.GetTimestamp() < deadline)
+        {
+            await Task.Delay(100);
+        }
+
+        await Task.Delay(2000);
+        if (!_pageActive || lifecycle != _lifecycleRevision) return;
+        await RunScriptedTurnsCommandAsync(turns);
+        Console.WriteLine("PAGECURL_DEMO_RUN " + string.Join(" | ",
+            (PerformanceMetricsLabel.Text + Environment.NewLine + PerformanceRunLabel.Text)
+                .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)));
     }
 
     // Programmatic turns back to back through the same command path as the

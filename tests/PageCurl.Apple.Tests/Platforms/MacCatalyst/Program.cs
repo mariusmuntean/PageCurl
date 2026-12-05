@@ -22,7 +22,11 @@ public sealed class TestDelegate : MauiUIApplicationDelegate
             .UseMauiApp<TestApp>().UseSkiaSharp().UseMauiCommunityToolkitMediaElement();
         // Optional second pass: every PageTurnView (demo scenes included) through
         // the PageCurl handler that UsePageCurl() registers (plan item R4).
-        if (Environment.GetEnvironmentVariable("PAGECURL_FIXTURE_USE_PAGECURL") == "1") builder.UsePageCurl();
+        // PAGECURL_FIXTURE_METAL=1 also resolves GpuApi.Auto to the Metal
+        // surface, so every view draws through it (plan item R5).
+        var metal = Environment.GetEnvironmentVariable("PAGECURL_FIXTURE_METAL") == "1";
+        if (metal || Environment.GetEnvironmentVariable("PAGECURL_FIXTURE_USE_PAGECURL") == "1") builder.UsePageCurl();
+        if (metal) PageTurnViewHandler.AutoGpuApi = PageGpuApi.Metal;
         return builder.Build();
     }
 }

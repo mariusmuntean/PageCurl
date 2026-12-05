@@ -106,17 +106,23 @@ internal sealed class PerformanceMonitor
             string.Format(culture, "Paint: {0:F1} ms last, {1:F1} avg, {2:F1} worst",
                 snapshot.LastFrameMilliseconds, snapshot.AverageFrameMilliseconds, _worstFrameMilliseconds),
             string.Format(culture, "Max allocation per frame: {0:N0} B", snapshot.MaxFrameAllocatedBytes),
-            DescribeBackend(_target.RenderBackend, _target.ActiveRenderBackend),
+            DescribeBackend(_target.RenderBackend, _target.ActiveRenderBackend, _target.GpuApi),
             DescribeMesh(_target.ActiveTessellation, options),
             "Last active vertices: " + vertices);
     }
 
+    /// <summary>Whether the PageCurl handler can host its Metal view: iOS and Mac Catalyst.</summary>
+    internal static bool MetalAvailable => OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst();
+
     // The surface that draws the visible renderer. Without UsePageCurl() the
-    // view is always SkiaSharp's GL view.
-    internal static string DescribeBackend(PageRenderBackend requested, PageRenderBackend active) => active switch
+    // view is always SkiaSharp's GL view. A Metal request that cannot be met
+    // falls back to the CPU (Auto) or throws (Gpu), so a GPU view with a
+    // Metal request on Apple platforms is the Metal view.
+    internal static string DescribeBackend(PageRenderBackend requested, PageRenderBackend active, PageGpuApi gpuApi) => active switch
     {
         PageRenderBackend.Software when requested == PageRenderBackend.Software => "Backend: CPU (SKCanvasView)",
         PageRenderBackend.Software => "Backend: CPU (SKCanvasView), GPU fallback",
+        _ when gpuApi == PageGpuApi.Metal && MetalAvailable => "Backend: Metal (SKMetalView)",
         _ => "Backend: GL (SKGLView)",
     };
 
