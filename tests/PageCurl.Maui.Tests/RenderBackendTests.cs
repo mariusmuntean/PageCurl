@@ -349,7 +349,8 @@ internal static class RenderBackendTests
     {
         using var scope = new DispatcherScope();
         var timeout = PageTurnViewHandler.GpuFirstPaintTimeout;
-        TestAssert.Equal(TimeSpan.FromSeconds(3), timeout);
+        TestAssert.Equal(TimeSpan.FromSeconds(3), PageTurnViewHandler.DefaultGpuFirstPaintTimeout);
+        TestAssert.Equal(PageTurnViewHandler.DefaultGpuFirstPaintTimeout, timeout);
 
         // Shown for the whole timeout without a frame: one switch.
         {

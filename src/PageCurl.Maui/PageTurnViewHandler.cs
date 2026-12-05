@@ -33,7 +33,10 @@ namespace PageCurl.Maui;
 internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformView>, IPageRenderSurfaceHost
 {
     /// <summary>How long a shown GPU surface may stay without its first frame before Auto falls back.</summary>
-    internal static readonly TimeSpan GpuFirstPaintTimeout = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan DefaultGpuFirstPaintTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>The timeout in use: <see cref="DefaultGpuFirstPaintTimeout"/>; the native fixture shortens it.</summary>
+    internal static TimeSpan GpuFirstPaintTimeout { get; set; } = DefaultGpuFirstPaintTimeout;
 
     public static readonly PropertyMapper<PageTurnView, PageTurnViewHandler> Mapper = new(ViewMapper)
     {
@@ -212,6 +215,8 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         surface.Dispose();
         _lastCanvasSize = default;
         _lastContext = null;
+        // The view must not report the context of a surface it no longer has.
+        if (VirtualView is ISKGLView view) view.OnGRContextChanged(null!);
     }
 
     void IPageRenderSurfaceHost.OnGpuPaint(IPageRenderSurface surface, SKPaintGLSurfaceEventArgs e)
@@ -253,12 +258,6 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         {
             _lastCanvasSize = size;
             glView.OnCanvasSizeChanged(size);
-        }
-
-        if (_lastContext is not null)
-        {
-            _lastContext = null;
-            glView.OnGRContextChanged(null!);
         }
 
         view.PaintSoftwareFrame(e.Surface, e.Info, e.RawInfo);

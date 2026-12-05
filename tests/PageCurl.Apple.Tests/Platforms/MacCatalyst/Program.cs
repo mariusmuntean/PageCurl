@@ -4,6 +4,7 @@ using Microsoft.Maui.Hosting;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using UIKit;
 using CommunityToolkit.Maui;
+using PageCurl.Maui;
 
 namespace PageCurl.Apple.Tests;
 
@@ -15,8 +16,15 @@ public static class Program
 [Register("TestDelegate")]
 public sealed class TestDelegate : MauiUIApplicationDelegate
 {
-    protected override MauiApp CreateMauiApp() => MauiApp.CreateBuilder()
-        .UseMauiApp<TestApp>().UseSkiaSharp().UseMauiCommunityToolkitMediaElement().Build();
+    protected override MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder()
+            .UseMauiApp<TestApp>().UseSkiaSharp().UseMauiCommunityToolkitMediaElement();
+        // Optional second pass: every PageTurnView (demo scenes included) through
+        // the PageCurl handler that UsePageCurl() registers (plan item R4).
+        if (Environment.GetEnvironmentVariable("PAGECURL_FIXTURE_USE_PAGECURL") == "1") builder.UsePageCurl();
+        return builder.Build();
+    }
 }
 
 public sealed class TestApp : PageCurl.Demo.App

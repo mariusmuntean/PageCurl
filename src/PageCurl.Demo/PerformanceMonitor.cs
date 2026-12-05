@@ -34,8 +34,14 @@ internal sealed class PerformanceMonitor
     public int LastVertexCount => _lastVertexCount;
 
     public int VertexCapacity => _target?.ActiveTessellation == PageMeshTessellation.Adaptive
-        ? _adaptiveSampleBuffer?.FrontVertices.Length ?? 0
-        : _sampleBuffer?.FrontVertices.Length ?? 0;
+        ? AdaptiveSampleBuffer.FrontVertices.Length
+        : _sampleOptions is null ? 0 : GridSampleBuffer.FrontVertices.Length;
+
+    // The mesh can change with the backend (the CPU path draws adaptive
+    // meshes), so both sample buffers are created on demand.
+    private PageMeshBuffer GridSampleBuffer => _sampleBuffer ??= new PageMeshBuffer(_sampleOptions!);
+
+    private PageAdaptiveMeshBuffer AdaptiveSampleBuffer => _adaptiveSampleBuffer ??= new PageAdaptiveMeshBuffer();
 
     public void Start(IDispatcher dispatcher, PageTurnView target)
     {
@@ -71,9 +77,7 @@ internal sealed class PerformanceMonitor
         if (!ReferenceEquals(_sampleOptions, target.Options))
         {
             _sampleOptions = target.Options;
-            var adaptive = target.ActiveTessellation == PageMeshTessellation.Adaptive;
-            _sampleBuffer = adaptive ? null : new PageMeshBuffer(target.Options);
-            _adaptiveSampleBuffer = adaptive ? new PageAdaptiveMeshBuffer() : null;
+            _sampleBuffer = null;
         }
 
         Reset();
@@ -102,10 +106,19 @@ internal sealed class PerformanceMonitor
             string.Format(culture, "Paint: {0:F1} ms last, {1:F1} avg, {2:F1} worst",
                 snapshot.LastFrameMilliseconds, snapshot.AverageFrameMilliseconds, _worstFrameMilliseconds),
             string.Format(culture, "Max allocation per frame: {0:N0} B", snapshot.MaxFrameAllocatedBytes),
-            "Backend: GL (SKGLView)",
+            DescribeBackend(_target.RenderBackend, _target.ActiveRenderBackend),
             DescribeMesh(_target.ActiveTessellation, options),
             "Last active vertices: " + vertices);
     }
+
+    // The surface that draws the visible renderer. Without UsePageCurl() the
+    // view is always SkiaSharp's GL view.
+    internal static string DescribeBackend(PageRenderBackend requested, PageRenderBackend active) => active switch
+    {
+        PageRenderBackend.Software when requested == PageRenderBackend.Software => "Backend: CPU (SKCanvasView)",
+        PageRenderBackend.Software => "Backend: CPU (SKCanvasView), GPU fallback",
+        _ => "Backend: GL (SKGLView)",
+    };
 
     // The mesh the renderer draws, after resolving PageMeshTessellation.Auto.
     internal static string DescribeMesh(PageMeshTessellation active, PageCurlOptions options)
@@ -150,15 +163,17 @@ internal sealed class PerformanceMonitor
         var size = _target.LastContentViewport.Size;
         if (size.X <= 0 || size.Y <= 0) return;
         var pose = controller.GetCurlPose(size);
-        if (_adaptiveSampleBuffer is not null)
+        if (_target.ActiveTessellation == PageMeshTessellation.Adaptive)
         {
-            PageCurlGeometry.BuildAdaptive(_adaptiveSampleBuffer, size, pose, _target.Options);
-            _lastVertexCount = _adaptiveSampleBuffer.FrontVertexCount + _adaptiveSampleBuffer.BackVertexCount;
+            var adaptive = AdaptiveSampleBuffer;
+            PageCurlGeometry.BuildAdaptive(adaptive, size, pose, _target.Options);
+            _lastVertexCount = adaptive.FrontVertexCount + adaptive.BackVertexCount;
         }
-        else if (_sampleBuffer is not null)
+        else
         {
-            PageCurlGeometry.Build(_sampleBuffer, size, pose, _target.Options);
-            _lastVertexCount = _sampleBuffer.FrontVertexCount + _sampleBuffer.BackVertexCount;
+            var grid = GridSampleBuffer;
+            PageCurlGeometry.Build(grid, size, pose, _target.Options);
+            _lastVertexCount = grid.FrontVertexCount + grid.BackVertexCount;
         }
     }
 }

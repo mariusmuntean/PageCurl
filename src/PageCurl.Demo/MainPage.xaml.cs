@@ -248,8 +248,11 @@ public partial class MainPage : ContentPage
     {
         PerformanceOverlay.IsVisible = e.Value;
         ScriptedTurnsButton.IsVisible = e.Value;
+        SoftwareRenderingOption.IsVisible = e.Value;
         if (!e.Value)
         {
+            // A hidden switch must not keep the CPU path on.
+            SoftwareRenderingSwitch.IsToggled = false;
             _performance.Stop();
             return;
         }
@@ -257,6 +260,18 @@ public partial class MainPage : ContentPage
         PerformanceRunLabel.IsVisible = false;
         if (_pageActive) _performance.Start(Dispatcher, ActiveRenderer);
         UpdatePerformanceOverlay();
+    }
+
+    // Every scene's renderer: Auto (GPU, CPU fallback) or forced CPU drawing.
+    // Takes effect through UsePageCurl() in MauiProgram.
+    private void OnSoftwareRenderingToggled(object? sender, ToggledEventArgs e)
+    {
+        var backend = e.Value ? PageRenderBackend.Software : PageRenderBackend.Auto;
+        SinglePageView.RenderBackend = backend;
+        SpreadPageView.Overlay.RenderBackend = backend;
+        ContentPageView.Renderer.RenderBackend = backend;
+        BacksidePageView.Renderer.RenderBackend = backend;
+        _performance.Reset();
     }
 
     private void UpdatePerformanceOverlay()

@@ -26,8 +26,10 @@ var without = ConsumerApi.HandlerTypeFor(usePageCurl: false);
 var with = ConsumerApi.HandlerTypeFor(usePageCurl: true);
 if (without?.Name != "SKGLViewHandler" || with?.Name != "PageTurnViewHandler" || with.Assembly != typeof(PageTurnView).Assembly)
     throw new InvalidOperationException($"Packaged handler registration: without UsePageCurl {without}, with {with}.");
-var backendView = new PageTurnView { RenderBackend = PageRenderBackend.Software };
-if (backendView.ActiveRenderBackend != PageRenderBackend.Gpu || backendView.RenderBackend != PageRenderBackend.Software)
+// Views are not constructed here: the Linux lane has no native Skia library.
+if (PageTurnView.RenderBackendProperty.DefaultValue is not PageRenderBackend.Auto
+    || PageTurnView.ActiveRenderBackendProperty.DefaultValue is not PageRenderBackend.Gpu
+    || !PageTurnView.ActiveRenderBackendProperty.IsReadOnly)
     throw new InvalidOperationException("Packaged render backend properties changed.");
 Console.WriteLine($"PASS package consumer: {without.Name} without UsePageCurl, {with.Name} with it");
 
