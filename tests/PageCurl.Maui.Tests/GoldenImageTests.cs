@@ -183,6 +183,32 @@ internal static class GoldenImageTests
             failures.Add($"{goldenCase.Name} (adaptive mode): {comparison.Failure}");
         }
 
+        // The software backend (R4): every case through PageSoftwareRenderer
+        // (adaptive meshes, no mipmaps, no texture uploads) at full
+        // resolution, against the same grid references. Turns in motion are
+        // drawn at reduced resolution on that backend; RenderBackendTests
+        // compares those frames with these full-resolution ones.
+        var softwareCases = 0;
+        foreach (var goldenCase in cases)
+        {
+            softwareCases++;
+            using var result = RenderSoftware(goldenCase, images);
+            using var reference = SKBitmap.Decode(Path.Combine(referenceDirectory, goldenCase.Name + ".png"));
+            if (reference is null) continue; // Reported as missing by the grid pass.
+            var comparison = Compare(reference, result.Frame, result.Silhouette);
+            if (comparison.Failure is null) continue;
+
+            Directory.CreateDirectory(failureDirectory);
+            WritePng(result.Frame, Path.Combine(failureDirectory, goldenCase.Name + ".software.actual.png"));
+            if (comparison.Diff is not null)
+            {
+                WritePng(comparison.Diff, Path.Combine(failureDirectory, goldenCase.Name + ".software.diff.png"));
+                comparison.Diff.Dispose();
+            }
+
+            failures.Add($"{goldenCase.Name} (software): {comparison.Failure}");
+        }
+
         if (failures.Count > 0)
         {
             throw new InvalidOperationException(
@@ -198,6 +224,8 @@ internal static class GoldenImageTests
         Console.WriteLine($"GOLDEN adaptive-cone={adaptiveConeCases}");
         TestAssert.True(adaptiveModeCases == cases.Count, $"Only {adaptiveModeCases} golden cases exercised the adaptive mode.");
         Console.WriteLine($"GOLDEN adaptive-mode={adaptiveModeCases}");
+        TestAssert.True(softwareCases == cases.Count, $"Only {softwareCases} golden cases exercised the software backend.");
+        Console.WriteLine($"GOLDEN software={softwareCases}");
     }
 
     private static void ConeAdaptiveBuilder(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
@@ -369,6 +397,51 @@ internal static class GoldenImageTests
         }
 
         renderer.ReleaseResources();
+        return new RenderResult(bitmap, silhouette);
+    }
+
+    private static RenderResult RenderSoftware(GoldenCase goldenCase, GoldenPageImages images)
+    {
+        var options = new PageCurlOptions { TurnAcrossHinge = goldenCase.TurnAcrossHinge };
+        var software = new PageSoftwareRenderer(options) { MotionScale = 1 };
+        var controller = new PageTurnController(options);
+        var pageSize = goldenCase.Viewport.Size;
+        if (goldenCase.Grab is { } grab)
+        {
+            TestAssert.True(controller.BeginDrag(grab, pageSize, goldenCase.Anchor), $"{goldenCase.Name}: drag did not start.");
+            controller.UpdateDrag(goldenCase.Pointer);
+        }
+
+        var snapshot = controller.Snapshot;
+        var frame = new PageCurlRenderFrame(
+            new SKColor(0xEB, 0xEB, 0xEB),
+            goldenCase.Viewport,
+            images.Front,
+            images.Back,
+            images.Under,
+            images.Previous,
+            goldenCase.BacksideMode,
+            0.82f,
+            new SKColor(0xF4, 0xE8, 0xD0),
+            snapshot,
+            snapshot.State == PageTurnState.Idle ? default : controller.GetCurlPose(pageSize));
+        var info = new SKImageInfo(goldenCase.Width, goldenCase.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        software.Render(surface.Canvas, info, in frame);
+        var bitmap = new SKBitmap(info);
+        TestAssert.True(surface.ReadPixels(info, bitmap.GetPixels(), info.RowBytes, 0, 0));
+        var renderer = software.Renderer;
+        TestAssert.Equal(1f, software.LastFrameScale);
+        TestAssert.True(
+            renderer.LastFrameUsedAdaptiveMesh == (snapshot.State != PageTurnState.Idle),
+            $"{goldenCase.Name}: the software backend used {(renderer.LastFrameUsedAdaptiveMesh ? "adaptive" : "grid")} meshes.");
+        var silhouette = snapshot.State == PageTurnState.Idle
+            ? null
+            : RenderSilhouette(info,
+                renderer.AdaptiveMeshBuffer!.FrontVertices, renderer.AdaptiveMeshBuffer.FrontVertexCount,
+                renderer.AdaptiveMeshBuffer.BackVertices, renderer.AdaptiveMeshBuffer.BackVertexCount,
+                goldenCase.Viewport.Origin);
+        software.ReleaseResources();
         return new RenderResult(bitmap, silhouette);
     }
 

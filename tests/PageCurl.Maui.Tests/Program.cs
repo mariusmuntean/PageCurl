@@ -48,7 +48,9 @@ internal static class Program
             Console.WriteLine($"PASS {nameof(PageTextureCacheTests)}");
             FrameClockTests.RunAll();
             Console.WriteLine($"PASS {nameof(FrameClockTests)}");
-            Console.WriteLine("All 9 MAUI test groups passed.");
+            RenderBackendTests.RunAll();
+            Console.WriteLine($"PASS {nameof(RenderBackendTests)}");
+            Console.WriteLine("All 10 MAUI test groups passed.");
             return 0;
         }
         catch (Exception exception)

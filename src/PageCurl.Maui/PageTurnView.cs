@@ -12,7 +12,9 @@ namespace PageCurl.Maui;
 /// <summary>
 /// A GPU-backed MAUI view that renders a draggable page curl using SkiaSharp.
 /// The images are supplied as SKImage instances so applications can own and
-/// cache their decoding pipeline.
+/// cache their decoding pipeline. With
+/// <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/> it can also draw on
+/// the CPU; see <see cref="RenderBackend"/>.
 /// </summary>
 public sealed class PageTurnView : SKGLView
 {
@@ -160,8 +162,31 @@ public sealed class PageTurnView : SKGLView
         validateValue: PropertyValidation.IsColor,
         propertyChanged: OnVisualPropertyChanged);
 
+    /// <summary>
+    /// Selects how the view draws when the app registers the PageCurl handler
+    /// with <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>. Without that
+    /// handler the view always draws on the GPU and this property has no effect.
+    /// </summary>
+    public static readonly BindableProperty RenderBackendProperty = BindableProperty.Create(
+        nameof(RenderBackend),
+        typeof(PageRenderBackend),
+        typeof(PageTurnView),
+        PageRenderBackend.Auto,
+        validateValue: static (_, value) => value is PageRenderBackend backend
+            && Enum.IsDefined(backend));
+
+    private static readonly BindablePropertyKey ActiveRenderBackendPropertyKey = BindableProperty.CreateReadOnly(
+        nameof(ActiveRenderBackend),
+        typeof(PageRenderBackend),
+        typeof(PageTurnView),
+        PageRenderBackend.Gpu);
+
+    /// <summary>Identifies the read-only <see cref="ActiveRenderBackend"/> property.</summary>
+    public static readonly BindableProperty ActiveRenderBackendProperty = ActiveRenderBackendPropertyKey.BindableProperty;
+
     private readonly PageCurlOptions _options;
     private readonly PageCurlRenderer _renderer;
+    private PageSoftwareRenderer? _softwareRenderer;
     private Vector2 _canvasSize;
     private PageViewportRect _contentViewport;
     private readonly PageTurnPointerCapture _pointerCapture = new();
@@ -319,6 +344,36 @@ public sealed class PageTurnView : SKGLView
 
     public PageTurnController Controller { get; }
 
+    /// <summary>
+    /// Gets or sets the requested backend: <see cref="PageRenderBackend.Auto"/>
+    /// (the default) draws on the GPU and switches once to the CPU when the GPU
+    /// surface fails. Takes effect only with
+    /// <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// </summary>
+    public PageRenderBackend RenderBackend
+    {
+        get => (PageRenderBackend)GetValue(RenderBackendProperty);
+        set => SetValue(RenderBackendProperty, value);
+    }
+
+    /// <summary>
+    /// Gets the backend that draws this view: <see cref="PageRenderBackend.Gpu"/>
+    /// or <see cref="PageRenderBackend.Software"/>. It changes when the PageCurl
+    /// handler hosts a different surface, including a GPU fallback, and raises
+    /// <see cref="BindableObject.PropertyChanged"/>. Without the PageCurl
+    /// handler it stays <see cref="PageRenderBackend.Gpu"/>.
+    /// </summary>
+    public PageRenderBackend ActiveRenderBackend => (PageRenderBackend)GetValue(ActiveRenderBackendProperty);
+
+    /// <summary>Why the PageCurl handler last gave up the GPU surface, for diagnostics; null if it never did.</summary>
+    internal string? RenderBackendFailure { get; private set; }
+
+    /// <summary>The software backend's renderer, created on first use.</summary>
+    internal PageSoftwareRenderer SoftwareRenderer => _softwareRenderer ??= new PageSoftwareRenderer(_options);
+
+    /// <summary>The software backend's renderer if it has been created.</summary>
+    internal PageSoftwareRenderer? SoftwareRendererIfCreated => _softwareRenderer;
+
     public PageCurlOptions Options => _options;
 
     /// <summary>
@@ -327,7 +382,9 @@ public sealed class PageTurnView : SKGLView
     /// <see cref="PageMeshTessellation.Auto"/> in <see cref="PageCurlOptions.Tessellation"/>
     /// resolved to the library default.
     /// </summary>
-    public PageMeshTessellation ActiveTessellation => _renderer.Tessellation;
+    public PageMeshTessellation ActiveTessellation => ActiveRenderBackend == PageRenderBackend.Software
+        ? SoftwareRenderer.Tessellation
+        : _renderer.Tessellation;
 
     /// <summary>The renderer behind this view, for tests and diagnostics.</summary>
     internal PageCurlRenderer PageRenderer => _renderer;
@@ -458,6 +515,7 @@ public sealed class PageTurnView : SKGLView
             Controller.Cancel(animate: false);
             DetachViewHandlers();
             _renderer.ReleaseResources();
+            _softwareRenderer?.ReleaseResources();
             return;
         }
 
@@ -562,7 +620,14 @@ public sealed class PageTurnView : SKGLView
                 ToSkColor(BacksideColor),
                 snapshot,
                 pose);
-            _renderer.Render(e.Surface.Canvas, e.Surface.Context, in frame);
+            if (e is SoftwarePaintSurfaceEventArgs)
+            {
+                SoftwareRenderer.Render(e.Surface.Canvas, info, in frame);
+            }
+            else
+            {
+                _renderer.Render(e.Surface.Canvas, e.Surface.Context, in frame);
+            }
         }
         finally
         {
@@ -577,6 +642,31 @@ public sealed class PageTurnView : SKGLView
                 _maxFrameAllocatedBytes = Math.Max(_maxFrameAllocatedBytes, allocatedBytes);
             }
         }
+    }
+
+    /// <summary>
+    /// Paints one frame of the software backend: the PageCurl handler calls
+    /// this from its raster canvas. Subscribers of <see cref="SKGLView.PaintSurface"/>
+    /// receive the raster surface; its <c>Context</c> and the event's
+    /// <see cref="SKPaintGLSurfaceEventArgs.BackendRenderTarget"/> are null.
+    /// </summary>
+    internal void PaintSoftwareFrame(SKSurface surface, SKImageInfo info, SKImageInfo rawInfo)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        ((SkiaSharp.Views.Maui.ISKGLView)this).OnPaintSurface(new SoftwarePaintSurfaceEventArgs(surface, info, rawInfo));
+    }
+
+    /// <summary>Called by the PageCurl handler when it hosts a surface for <paramref name="backend"/>.</summary>
+    internal void OnRenderBackendActivated(PageRenderBackend backend, string? failure)
+    {
+        if (failure is not null) RenderBackendFailure = failure;
+        if (backend != PageRenderBackend.Software)
+        {
+            // The owned low-resolution surface is not needed on the GPU.
+            _softwareRenderer?.ReleaseResources();
+        }
+
+        SetValue(ActiveRenderBackendPropertyKey, backend);
     }
 
     private void OnTouch(object? sender, SKTouchEventArgs e)
@@ -840,6 +930,11 @@ public sealed class PageTurnView : SKGLView
             : GetContentViewport(GetFallbackCanvasSize());
         return new Vector2(location.X - viewport.Origin.X, location.Y - viewport.Origin.Y);
     }
+
+    // Marks a frame drawn by the software backend. GPU frames come from
+    // SkiaSharp with a backend render target; this type is never one of them.
+    private sealed class SoftwarePaintSurfaceEventArgs(SKSurface surface, SKImageInfo info, SKImageInfo rawInfo)
+        : SKPaintGLSurfaceEventArgs(surface, null!, GRSurfaceOrigin.TopLeft, info, rawInfo);
 
     private static bool IsValidPageSize(Vector2 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && value.X > 0 && value.Y > 0;

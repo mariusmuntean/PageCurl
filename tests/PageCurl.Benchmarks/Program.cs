@@ -142,6 +142,24 @@ internal static class Program
             yield return RenderScenario($"cpu frame {label} spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), mode: mode, noDraw: true);
             yield return RenderScenario($"cpu frame {label} cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), mode: mode, noDraw: true);
         }
+
+        // R4: the software backend's renderer on a CPU raster surface: adaptive
+        // meshes, no mipmaps, and turns in motion drawn at half resolution then
+        // scaled up ("software frame"); "software full" draws turns at full
+        // resolution. "cone grid" keeps the grid for pinned corners, the
+        // alternative G4 left for R4 to measure.
+        yield return SoftwareScenario("software frame idle", false, null, default, default, false, PageSoftwareRenderer.MotionScaleDefault);
+        foreach (var (label, scale) in new[] { ("frame", PageSoftwareRenderer.MotionScaleDefault), ("full", 1f) })
+        {
+            yield return SoftwareScenario($"software {label} edge", false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), false, scale);
+            yield return SoftwareScenario($"software {label} spread", true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), false, scale);
+            yield return SoftwareScenario($"software {label} cone", false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), false, scale);
+            yield return SoftwareScenario($"software {label} cone grid", false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), true, scale);
+            yield return SoftwareScenario($"software {label} cone min sine", false, PageAnchor.TopLeft, new(w, h), Vector2.Zero, false, scale);
+            yield return SoftwareScenario($"software {label} cone min sine grid", false, PageAnchor.TopLeft, new(w, h), Vector2.Zero, true, scale);
+        }
+
+        yield return SoftwareScenario("software frame edge linear upscale", false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), false, PageSoftwareRenderer.MotionScaleDefault, linearUpscale: true);
     }
 
     private static void BuildAdaptiveCone(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
@@ -250,6 +268,56 @@ internal static class Program
                 renderer.ReleaseResources();
                 if (surface is null) canvas.Dispose();
                 surface?.Dispose();
+                front.Dispose();
+                under.Dispose();
+            });
+    }
+
+    private static Scenario SoftwareScenario(
+        string name,
+        bool spread,
+        PageAnchor? anchor,
+        Vector2 grab,
+        Vector2 pointer,
+        bool gridForPinnedCorners,
+        float motionScale,
+        bool linearUpscale = false)
+    {
+        var options = new PageCurlOptions { TurnAcrossHinge = spread };
+        var renderer = new PageSoftwareRenderer(options, gridForPinnedCorners) { MotionScale = motionScale, LinearUpscale = linearUpscale };
+        var canvasWidth = spread ? (int)PageSize.X * 2 : (int)PageSize.X;
+        var viewport = new PageViewportRect(new Vector2(spread ? PageSize.X : 0, 0), PageSize);
+        var info = new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul);
+        var surface = SKSurface.Create(info);
+        var canvas = surface.Canvas;
+        var front = CreatePage(new SKColor(0xFF, 0xFC, 0xF2), new SKColor(0x1C, 0x2A, 0x48));
+        var under = CreatePage(new SKColor(0xFF, 0xF0, 0xF0), new SKColor(0x5A, 0x16, 0x16));
+        PageTurnSnapshot snapshot = default;
+        var pose = anchor is { } a ? Pose(options, a, grab, pointer, out snapshot) : default;
+        var frame = new PageCurlRenderFrame(
+            new SKColor(0xEB, 0xEB, 0xEB), viewport, front, null, under, null,
+            PageBacksideMode.MirroredFront, 0.82f, SKColors.White, snapshot, pose);
+        renderer.Render(canvas, info, in frame);
+        var inner = renderer.Renderer;
+        var detail = anchor is null
+            ? "idle"
+            : inner.LastFrameUsedAdaptiveMesh
+                ? $"vertices={inner.AdaptiveMeshBuffer!.FrontVertexCount + inner.AdaptiveMeshBuffer.BackVertexCount} (adaptive)"
+                : $"vertices={inner.MeshBuffer.FrontVertexCount + inner.MeshBuffer.BackVertexCount} (grid)";
+        detail += $" scale={renderer.LastFrameScale.ToString("0.##", Invariant)} arrays={inner.SkiaVertexCapacity}";
+        return new Scenario(
+            name,
+            anchor is null ? 40 : 10,
+            () =>
+            {
+                renderer.Render(canvas, info, in frame);
+                surface.Flush();
+            },
+            detail,
+            () =>
+            {
+                renderer.ReleaseResources();
+                surface.Dispose();
                 front.Dispose();
                 under.Dispose();
             });

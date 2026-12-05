@@ -25,6 +25,9 @@ internal sealed class PageCurlRenderer
 {
     private static readonly SKSamplingOptions ImageSampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
+    // Software backend (plan item R4): no mipmaps for raster page images.
+    private static readonly SKSamplingOptions ImageSamplingWithoutMipmaps = new(SKFilterMode.Linear, SKMipmapMode.None);
+
     /// <summary>
     /// Internal switch: the tessellation that <see cref="PageMeshTessellation.Auto"/>
     /// resolves to. Adaptive meshes become the default only with device
@@ -193,6 +196,13 @@ internal sealed class PageCurlRenderer
 
     /// <summary>The GPU copies this renderer owns.</summary>
     internal PageTextureCache Textures => _textures;
+
+    /// <summary>
+    /// Whether whole-page images are sampled with mipmaps (the default). The
+    /// software backend turns this off: on a raster canvas a mipmapped draw
+    /// builds and caches a mipmap chain on the CPU (plan item R4).
+    /// </summary>
+    internal bool UseMipmaps { get; set; } = true;
 
     /// <summary>Test seam: replaces the GPU uploader. Disposes the current copies.</summary>
     internal void UseTextureCache(PageTextureCache textures)
@@ -381,7 +391,7 @@ internal sealed class PageCurlRenderer
             return;
         }
 
-        canvas.DrawImage(image, destination, ImageSampling, _imagePaint!);
+        canvas.DrawImage(image, destination, UseMipmaps ? ImageSampling : ImageSamplingWithoutMipmaps, _imagePaint!);
     }
 
     internal static void DrawMesh(

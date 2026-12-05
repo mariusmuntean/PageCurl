@@ -13,6 +13,20 @@ public static class MauiProgram
         .UseMauiApp<ConsumerApp>()
         .UseSkiaSharp()
         .Build();
+
+    // The optional PageCurl handler and its backend selection, compiled
+    // against the Windows package assets.
+    public static MauiApp CreatePageCurlHandlerApp() => MauiApp.CreateBuilder()
+        .UseMauiApp<ConsumerApp>()
+        .UseSkiaSharp()
+        .UsePageCurl()
+        .Build();
+
+    public static PageRenderBackend SelectSoftware(PageTurnView view)
+    {
+        view.RenderBackend = PageRenderBackend.Software;
+        return view.ActiveRenderBackend;
+    }
 }
 
 public sealed class ConsumerApp : Application

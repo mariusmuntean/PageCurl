@@ -1,0 +1,486 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.Maui;
+using Microsoft.Maui.Handlers;
+using SkiaSharp;
+using SkiaSharp.Views.Maui;
+#if IOS || MACCATALYST
+using PlatformView = UIKit.UIView;
+#elif ANDROID
+using PlatformView = Android.Widget.FrameLayout;
+#elif WINDOWS
+using PlatformView = Microsoft.UI.Xaml.Controls.Grid;
+#else
+using PlatformView = System.Object;
+#endif
+
+namespace PageCurl.Maui;
+
+/// <summary>
+/// The optional PageCurl handler for <see cref="PageTurnView"/> (plan item R4),
+/// registered by <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>. Its
+/// native view is a plain container that hosts one drawing surface: SkiaSharp's
+/// GL view or its raster canvas view. Paint, touch and invalidation are routed
+/// between that surface and the <see cref="PageTurnView"/>, so the view's own
+/// paint, gesture and command paths are unchanged.
+/// </summary>
+/// <remarks>
+/// <see cref="PageRenderBackend.Auto"/> hosts the GPU surface and switches once
+/// (per connection) to the raster canvas when the GPU surface cannot be
+/// created, paints without a GPU context, or has not painted
+/// <see cref="GpuFirstPaintTimeout"/> after it was shown.
+/// </remarks>
+internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformView>, IPageRenderSurfaceHost
+{
+    /// <summary>How long a shown GPU surface may stay without its first frame before Auto falls back.</summary>
+    internal static readonly TimeSpan GpuFirstPaintTimeout = TimeSpan.FromSeconds(3);
+
+    public static readonly PropertyMapper<PageTurnView, PageTurnViewHandler> Mapper = new(ViewMapper)
+    {
+        [nameof(PageTurnView.RenderBackend)] = MapRenderBackend,
+        [nameof(ISKGLView.EnableTouchEvents)] = MapSurfaceOptions,
+        [nameof(ISKGLView.IgnorePixelScaling)] = MapSurfaceOptions,
+        [nameof(ISKGLView.HasRenderLoop)] = MapSurfaceOptions,
+        [nameof(IView.Visibility)] = MapVisibility,
+    };
+
+    public static readonly CommandMapper<PageTurnView, PageTurnViewHandler> CommandMapper = new(ViewCommandMapper)
+    {
+        [nameof(ISKGLView.InvalidateSurface)] = MapInvalidateSurface,
+    };
+
+    private IPageRenderSurface? _surface;
+    private bool _gpuFailed;
+    private volatile bool _gpuPainted;
+    private bool _watchdogPending;
+    private int _watchdogGeneration;
+    private long _shownSince;
+    private Microsoft.Maui.Visibility _lastVisibility;
+    private SKSizeI _lastCanvasSize;
+    private GRContext? _lastContext;
+
+    public PageTurnViewHandler()
+        : base(Mapper, CommandMapper)
+    {
+    }
+
+    /// <summary>Creates surfaces. Tests replace it before connecting.</summary>
+    internal PageRenderSurfaceFactory SurfaceFactory { get; set; } = MauiRenderSurface.Create;
+
+    /// <summary>Schedules a watchdog check on the UI thread. Tests replace it.</summary>
+    internal Action<TimeSpan, Action>? ScheduleWatchdog { get; set; }
+
+    /// <summary>Whether the container is on screen. Tests replace it.</summary>
+    internal Func<bool>? IsShownProvider { get; set; }
+
+    /// <summary>
+    /// Whether a GPU frame carries a GPU context. Tests without a GPU replace
+    /// it to deliver raster frames as GPU frames.
+    /// </summary>
+    internal Func<SKPaintGLSurfaceEventArgs, bool> HasGpuContext { get; set; } = static e => e.Surface?.Context is GRContext;
+
+    /// <summary>Monotonic timestamp in <see cref="Stopwatch"/> ticks. Tests replace it.</summary>
+    internal Func<long> Timestamp { get; set; } = Stopwatch.GetTimestamp;
+
+    /// <summary>The hosted surface, if connected.</summary>
+    internal IPageRenderSurface? Surface => _surface;
+
+    /// <summary>Whether this connection has given up the GPU surface.</summary>
+    internal bool GpuFailed => _gpuFailed;
+
+    /// <summary>Whether the GPU surface has delivered a frame with a GPU context.</summary>
+    internal bool GpuPainted => _gpuPainted;
+
+    /// <summary>Whether a watchdog check is scheduled.</summary>
+    internal bool WatchdogPending => _watchdogPending;
+
+    protected override PlatformView CreatePlatformView()
+    {
+#if IOS || MACCATALYST
+        return new UIKit.UIView();
+#elif ANDROID
+        return new PlatformView(Context);
+#elif WINDOWS
+        return new PlatformView();
+#else
+        return new object();
+#endif
+    }
+
+    protected override void ConnectHandler(PlatformView platformView)
+    {
+        base.ConnectHandler(platformView);
+        _gpuFailed = false;
+        _gpuPainted = false;
+        _shownSince = 0;
+        _lastCanvasSize = default;
+        _lastContext = null;
+        _lastVisibility = ((IView)VirtualView).Visibility;
+        VirtualView.Loaded += OnLoaded;
+        UpdateSurface();
+    }
+
+    protected override void DisconnectHandler(PlatformView platformView)
+    {
+        VirtualView.Loaded -= OnLoaded;
+        CancelWatchdog();
+        ReleaseSurface();
+        base.DisconnectHandler(platformView);
+    }
+
+    private static void MapRenderBackend(PageTurnViewHandler handler, PageTurnView view) => handler.UpdateSurface();
+
+    private static void MapSurfaceOptions(PageTurnViewHandler handler, PageTurnView view) => handler._surface?.Update(view);
+
+    private static void MapVisibility(PageTurnViewHandler handler, PageTurnView view)
+    {
+        ViewHandler.MapVisibility(handler, view);
+        var visibility = ((IView)view).Visibility;
+        if (visibility == handler._lastVisibility) return;
+        handler._lastVisibility = visibility;
+        // A newly shown surface gets the full timeout.
+        handler._shownSince = 0;
+        handler.ArmWatchdog();
+    }
+
+    private static void MapInvalidateSurface(PageTurnViewHandler handler, PageTurnView view, object? args)
+    {
+        handler.ArmWatchdog();
+        handler._surface?.Invalidate();
+    }
+
+    private void OnLoaded(object? sender, EventArgs e)
+    {
+        _shownSince = 0;
+        ArmWatchdog();
+    }
+
+    private PageRenderBackend ResolveBackend() => VirtualView.RenderBackend switch
+    {
+        PageRenderBackend.Software => PageRenderBackend.Software,
+        PageRenderBackend.Gpu => PageRenderBackend.Gpu,
+        _ => _gpuFailed ? PageRenderBackend.Software : PageRenderBackend.Gpu,
+    };
+
+    // Hosts the surface the current request resolves to; UI thread.
+    // failure: why the GPU was given up, reported with the switch.
+    private void UpdateSurface(string? failure = null)
+    {
+        if (VirtualView is null || PlatformView is null || MauiContext is null) return;
+        var backend = ResolveBackend();
+        if (_surface?.Backend == backend) return;
+
+        // The new surface is created first: if a forced backend cannot be
+        // created, the error propagates and the current surface stays.
+        IPageRenderSurface surface;
+        try
+        {
+            surface = SurfaceFactory(backend, this, MauiContext, VirtualView);
+        }
+        catch (Exception exception) when (backend == PageRenderBackend.Gpu
+            && VirtualView.RenderBackend == PageRenderBackend.Auto)
+        {
+            _gpuFailed = true;
+            failure = "The GPU surface could not be created: " + exception.Message;
+            backend = PageRenderBackend.Software;
+            if (_surface?.Backend == backend)
+            {
+                VirtualView.OnRenderBackendActivated(backend, failure);
+                return;
+            }
+
+            surface = SurfaceFactory(backend, this, MauiContext, VirtualView);
+        }
+
+        ReleaseSurface();
+        _surface = surface;
+        AddPlatformChild(surface.PlatformView);
+        surface.Update(VirtualView);
+        VirtualView.OnRenderBackendActivated(backend, failure);
+        _shownSince = 0;
+        ArmWatchdog();
+        surface.Invalidate();
+    }
+
+    private void ReleaseSurface()
+    {
+        var surface = _surface;
+        if (surface is null) return;
+        _surface = null;
+        CancelWatchdog();
+        RemovePlatformChild(surface.PlatformView);
+        surface.Dispose();
+        _lastCanvasSize = default;
+        _lastContext = null;
+    }
+
+    void IPageRenderSurfaceHost.OnGpuPaint(IPageRenderSurface surface, SKPaintGLSurfaceEventArgs e)
+    {
+        var view = VirtualView;
+        if (view is null || !ReferenceEquals(surface, _surface)) return;
+        if (e.Surface is null || !HasGpuContext(e))
+        {
+            ReportGpuFailure("The GPU surface painted without a GPU context.");
+            return;
+        }
+
+        _gpuPainted = true;
+        var context = e.Surface.Context as GRContext;
+        var glView = (ISKGLView)view;
+        var size = e.Info.Size;
+        if (size != _lastCanvasSize)
+        {
+            _lastCanvasSize = size;
+            glView.OnCanvasSizeChanged(size);
+        }
+
+        if (!ReferenceEquals(context, _lastContext))
+        {
+            _lastContext = context;
+            glView.OnGRContextChanged(context!);
+        }
+
+        glView.OnPaintSurface(e);
+    }
+
+    void IPageRenderSurfaceHost.OnSoftwarePaint(IPageRenderSurface surface, SKPaintSurfaceEventArgs e)
+    {
+        var view = VirtualView;
+        if (view is null || !ReferenceEquals(surface, _surface)) return;
+        var glView = (ISKGLView)view;
+        var size = e.Info.Size;
+        if (size != _lastCanvasSize)
+        {
+            _lastCanvasSize = size;
+            glView.OnCanvasSizeChanged(size);
+        }
+
+        if (_lastContext is not null)
+        {
+            _lastContext = null;
+            glView.OnGRContextChanged(null!);
+        }
+
+        view.PaintSoftwareFrame(e.Surface, e.Info, e.RawInfo);
+    }
+
+    void IPageRenderSurfaceHost.OnTouch(IPageRenderSurface surface, SKTouchEventArgs e)
+    {
+        var view = VirtualView;
+        if (view is null || !ReferenceEquals(surface, _surface)) return;
+        ((ISKGLView)view).OnTouch(e);
+    }
+
+    // GPU callbacks may run on a render thread and inside the surface's own
+    // draw; the switch always happens later on the UI thread.
+    private void ReportGpuFailure(string reason)
+    {
+        var dispatcher = VirtualView?.Dispatcher;
+        if (dispatcher is null) return;
+        var generation = _watchdogGeneration;
+        dispatcher.Dispatch(() =>
+        {
+            if (generation == _watchdogGeneration) FailGpu(reason);
+        });
+    }
+
+    private void FailGpu(string reason)
+    {
+        if (VirtualView is null || _gpuFailed || _surface?.Backend != PageRenderBackend.Gpu) return;
+        _gpuFailed = true;
+        if (VirtualView.RenderBackend == PageRenderBackend.Auto)
+        {
+            UpdateSurface(reason);
+        }
+        else
+        {
+            VirtualView.OnRenderBackendActivated(PageRenderBackend.Gpu, reason);
+        }
+    }
+
+    // Before the first GPU frame, every paint request, visibility change and
+    // load arms one pending check. A check fails the GPU only when the surface
+    // has been shown for the whole timeout without a frame.
+    private void ArmWatchdog()
+    {
+        if (_watchdogPending || _gpuPainted || _gpuFailed || VirtualView is null
+            || VirtualView.RenderBackend != PageRenderBackend.Auto
+            || _surface?.Backend != PageRenderBackend.Gpu)
+        {
+            return;
+        }
+
+        if (!IsShown())
+        {
+            _shownSince = 0;
+            return;
+        }
+
+        var now = Timestamp();
+        if (_shownSince == 0) _shownSince = now;
+        var remaining = GpuFirstPaintTimeout - Elapsed(_shownSince, now);
+        if (remaining < TimeSpan.Zero) remaining = TimeSpan.Zero;
+        var generation = _watchdogGeneration;
+        _watchdogPending = true;
+        var schedule = ScheduleWatchdog ?? DefaultSchedule;
+        schedule(remaining, () => OnWatchdog(generation));
+    }
+
+    private void OnWatchdog(int generation)
+    {
+        if (generation != _watchdogGeneration) return;
+        _watchdogPending = false;
+        if (_gpuPainted || _gpuFailed || VirtualView is null
+            || VirtualView.RenderBackend != PageRenderBackend.Auto
+            || _surface?.Backend != PageRenderBackend.Gpu)
+        {
+            return;
+        }
+
+        if (!IsShown())
+        {
+            // Re-armed by the next paint request, visibility change or load.
+            _shownSince = 0;
+            return;
+        }
+
+        if (_shownSince != 0 && Elapsed(_shownSince, Timestamp()) >= GpuFirstPaintTimeout)
+        {
+            FailGpu(string.Format(
+                CultureInfo.InvariantCulture,
+                "The GPU surface did not paint within {0:0.#} s of being shown.",
+                GpuFirstPaintTimeout.TotalSeconds));
+            return;
+        }
+
+        ArmWatchdog();
+    }
+
+    private void CancelWatchdog()
+    {
+        _watchdogGeneration++;
+        _watchdogPending = false;
+    }
+
+    private static TimeSpan Elapsed(long start, long now) =>
+        TimeSpan.FromSeconds((now - start) / (double)Stopwatch.Frequency);
+
+    private void DefaultSchedule(TimeSpan delay, Action action)
+    {
+        if (VirtualView?.Dispatcher is not { } dispatcher || !dispatcher.DispatchDelayed(delay, action))
+        {
+            _watchdogPending = false;
+        }
+    }
+
+    private bool IsShown()
+    {
+        if (IsShownProvider is { } provider) return provider();
+        return PlatformView is { } container && IsContainerShown(container);
+    }
+
+#if IOS || MACCATALYST
+    private static bool IsContainerShown(PlatformView container)
+    {
+        if (container.Window is null
+            || UIKit.UIApplication.SharedApplication.ApplicationState == UIKit.UIApplicationState.Background
+            || container.Bounds.Width <= 0
+            || container.Bounds.Height <= 0)
+        {
+            return false;
+        }
+
+        for (var view = container; view is not null; view = view.Superview)
+        {
+            if (view.Hidden || view.Alpha < 0.01f) return false;
+        }
+
+        return true;
+    }
+
+    private void AddPlatformChild(object? child)
+    {
+        if (child is not UIKit.UIView view) return;
+        view.Frame = PlatformView.Bounds;
+        view.AutoresizingMask = UIKit.UIViewAutoresizing.FlexibleWidth | UIKit.UIViewAutoresizing.FlexibleHeight;
+        PlatformView.AddSubview(view);
+    }
+
+    private static void RemovePlatformChild(object? child)
+    {
+        if (child is UIKit.UIView view) view.RemoveFromSuperview();
+    }
+#elif ANDROID
+    private static bool IsContainerShown(PlatformView container)
+    {
+        if (!container.IsAttachedToWindow
+            || !container.IsShown
+            || container.WindowVisibility != Android.Views.ViewStates.Visible
+            || container.Width <= 0
+            || container.Height <= 0)
+        {
+            return false;
+        }
+
+        for (Android.Views.IViewParent? parent = container; parent is Android.Views.View view; parent = view.Parent)
+        {
+            if (view.Alpha < 0.01f) return false;
+        }
+
+        return true;
+    }
+
+    private void AddPlatformChild(object? child)
+    {
+        if (child is not Android.Views.View view) return;
+        PlatformView.AddView(view, new Android.Widget.FrameLayout.LayoutParams(
+            Android.Views.ViewGroup.LayoutParams.MatchParent,
+            Android.Views.ViewGroup.LayoutParams.MatchParent));
+    }
+
+    private void RemovePlatformChild(object? child)
+    {
+        if (child is Android.Views.View view) PlatformView.RemoveView(view);
+    }
+#elif WINDOWS
+    private static bool IsContainerShown(PlatformView container)
+    {
+        if (container.XamlRoot is null || !container.IsLoaded || container.ActualWidth <= 0 || container.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        for (Microsoft.UI.Xaml.DependencyObject? node = container; node is not null;
+             node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+        {
+            if (node is Microsoft.UI.Xaml.UIElement element
+                && (element.Visibility != Microsoft.UI.Xaml.Visibility.Visible || element.Opacity < 0.01))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private void AddPlatformChild(object? child)
+    {
+        if (child is Microsoft.UI.Xaml.UIElement element) PlatformView.Children.Add(element);
+    }
+
+    private void RemovePlatformChild(object? child)
+    {
+        if (child is Microsoft.UI.Xaml.UIElement element) PlatformView.Children.Remove(element);
+    }
+#else
+    private static bool IsContainerShown(PlatformView container) => false;
+
+    private static void AddPlatformChild(object? child)
+    {
+    }
+
+    private static void RemovePlatformChild(object? child)
+    {
+    }
+#endif
+}
