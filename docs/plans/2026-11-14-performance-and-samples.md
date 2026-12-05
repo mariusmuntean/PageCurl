@@ -31,7 +31,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | S5 | 0 Safety net | Committed benchmark harness and recorded baseline | S2 | done 74f9d85 |
 | S6 | 0 Safety net | Demo performance overlay (device baseline capture) | S5 | done f51bc61 (not device-verified) |
 | G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | done 1d23107 |
-| G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | todo |
+| G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | done 03e4a8b |
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | todo |
 | G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | todo — **Gate** |
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | todo |
@@ -243,6 +243,10 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   strips if a pose reverses it.
 - **Accept:** as G1, for spread poses forward and backward, including endpoints
   and the 50% threshold; spread goldens match.
+- **Status note (2026-12-05):** spread strips are reached through the internal
+  `BuildAdaptiveCore(..., allowTurnAcrossHinge: true)`. The public
+  `BuildAdaptive` still rejects spreads because a G1 assertion expects that;
+  changing it needs the maintainer. See `docs/validation/g2-2026-12/README.md`.
 
 ### G3 — Wedge tessellation for pinned corners
 
