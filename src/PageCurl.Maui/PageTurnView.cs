@@ -18,6 +18,15 @@ public sealed class PageTurnView : SKGLView
 {
     internal Func<long> AnimationTimestampProvider { get; set; } = Stopwatch.GetTimestamp;
 
+    /// <summary>
+    /// Creates the clock that drives settling. Tests inject a manual clock; the
+    /// default is the platform's display-synchronized clock (plan item R2).
+    /// </summary>
+    internal Func<IDispatcher, IFrameClock> FrameClockFactory { get; set; } = FrameClock.CreateDefault;
+
+    /// <summary>The clock created for this view, if any. It exists only while a handler is connected.</summary>
+    internal IFrameClock? ActiveFrameClock => _frameClock;
+
     public static readonly BindableProperty FrontImageProperty = BindableProperty.Create(
         nameof(FrontImage),
         typeof(SKImage),
@@ -158,6 +167,7 @@ public sealed class PageTurnView : SKGLView
     private readonly PageTurnPointerCapture _pointerCapture = new();
     private bool _animationLoopActive;
     private int _animationGeneration;
+    private IFrameClock? _frameClock;
     private bool _eventsAttached;
     private bool _handlerDisconnected;
     private bool _syncingAnchor;
@@ -444,6 +454,7 @@ public sealed class PageTurnView : SKGLView
             _handlerDisconnected = true;
             _pointerCapture.Cancel();
             StopAnimationLoop();
+            ReleaseFrameClock();
             Controller.Cancel(animate: false);
             DetachViewHandlers();
             _renderer.ReleaseResources();
@@ -626,11 +637,14 @@ public sealed class PageTurnView : SKGLView
             return;
         }
 
+        var clock = _frameClock ??= FrameClockFactory(Dispatcher);
         _animationLoopActive = true;
         var generation = ++_animationGeneration;
         var timestampProvider = AnimationTimestampProvider;
         var previousTimestamp = timestampProvider();
-        Dispatcher.StartTimer(TimeSpan.FromMilliseconds(16), () =>
+        // End any run this view no longer tracks before starting the new one.
+        clock.Stop();
+        var started = clock.Start(() =>
         {
             if (_handlerDisconnected || Handler is null || generation != _animationGeneration)
             {
@@ -652,6 +666,7 @@ public sealed class PageTurnView : SKGLView
 
             return active;
         });
+        if (!started && generation == _animationGeneration) _animationLoopActive = false;
     }
 
     // Retained with its original signature: the native Apple fixture
@@ -740,6 +755,15 @@ public sealed class PageTurnView : SKGLView
     {
         _animationGeneration++;
         _animationLoopActive = false;
+        _frameClock?.Stop();
+    }
+
+    // Handler teardown: no clock outlives the native view.
+    private void ReleaseFrameClock()
+    {
+        var clock = _frameClock;
+        _frameClock = null;
+        clock?.Dispose();
     }
 
     // Fitted viewports may letterbox, so presses outside the page are rejected.

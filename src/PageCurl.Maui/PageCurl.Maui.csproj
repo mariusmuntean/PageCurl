@@ -77,5 +77,15 @@
              Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'" />
     <Compile Include="Platforms/Windows/PageContentSnapshotter.Windows.cs"
              Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
+    <!-- Display-synchronized frame clocks; the neutral target keeps the dispatcher timer. -->
+    <Compile Remove="FrameClock.Apple.cs" />
+    <Compile Remove="Platforms/Android/FrameClock.Android.cs" />
+    <Compile Remove="Platforms/Windows/FrameClock.Windows.cs" />
+    <Compile Include="FrameClock.Apple.cs"
+             Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' Or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'" />
+    <Compile Include="Platforms/Android/FrameClock.Android.cs"
+             Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
+    <Compile Include="Platforms/Windows/FrameClock.Windows.cs"
+             Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
   </ItemGroup>
 </Project>
