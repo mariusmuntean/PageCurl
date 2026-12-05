@@ -32,7 +32,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | S6 | 0 Safety net | Demo performance overlay (device baseline capture) | S5 | done f51bc61 (not device-verified) |
 | G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | done 1d23107 |
 | G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | done 03e4a8b |
-| G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | todo |
+| G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | done 7a06e75 |
 | G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | todo — **Gate** |
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | todo |
 | R2 | 2 Renderer | Display-synchronized frame clock | S2 | todo — **Gate** for 120 Hz |
@@ -256,6 +256,11 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   classify front/back per wedge by surface orientation, as the grid path does.
 - **Accept:** as G1, for all four corners and a range of pointer positions,
   including the minimum cone sine.
+- **Status note (2026-12-05):** cone wedges are reached through the internal
+  `BuildAdaptiveCore(..., allowPinnedCorners: true)`. The public
+  `BuildAdaptive` still rejects cones; the maintainer approved replacing that
+  G1 assertion in a separate follow-up after G3. See
+  `docs/validation/g3-2026-12/README.md`.
 
 ### G4 — Adaptive meshes by default — Gate
 
