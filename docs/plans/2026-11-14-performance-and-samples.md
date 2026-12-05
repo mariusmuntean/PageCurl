@@ -34,7 +34,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | done 03e4a8b |
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | done 7a06e75 |
 | G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | blocked: device evidence (impl 79ba9a1) — **Gate** |
-| R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | todo |
+| R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | done 3958403 (not device-verified) |
 | R2 | 2 Renderer | Display-synchronized frame clock | S2 | todo — **Gate** for 120 Hz |
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | todo |
 | R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | todo |
