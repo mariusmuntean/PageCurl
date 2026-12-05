@@ -17,6 +17,9 @@ public sealed class PageAdaptiveMeshBuffer
     {
         FrontVertices = new MeshVertex[PageCurlGeometry.AdaptiveStreamCapacity];
         BackVertices = new MeshVertex[PageCurlGeometry.AdaptiveStreamCapacity];
+        FrontStrips = new AdaptiveStrip[PageCurlGeometry.AdaptiveMaximumStrips];
+        BackStrips = new AdaptiveStrip[PageCurlGeometry.AdaptiveMaximumStrips];
+        ReorderScratch = new MeshVertex[PageCurlGeometry.AdaptiveStreamCapacity];
     }
 
     /// <summary>Front-facing triangles, three vertices each, far to near.</summary>
@@ -28,4 +31,26 @@ public sealed class PageAdaptiveMeshBuffer
     public int FrontVertexCount { get; internal set; }
 
     public int BackVertexCount { get; internal set; }
+
+    // Spread turns: per-strip ranges and depths of each stream, used to check
+    // strip order after the hinge rotation and to reorder strips if needed.
+    internal AdaptiveStrip[] FrontStrips { get; }
+
+    internal AdaptiveStrip[] BackStrips { get; }
+
+    internal MeshVertex[] ReorderScratch { get; }
+
+    internal int FrontStripCount { get; set; }
+
+    internal int BackStripCount { get; set; }
+
+    /// <summary>Whether the last build reordered strips by depth (spreads only).</summary>
+    internal bool LastBuildReorderedStrips { get; set; }
+
+    internal struct AdaptiveStrip
+    {
+        public int Start;
+        public int Count;
+        public float Depth;
+    }
 }

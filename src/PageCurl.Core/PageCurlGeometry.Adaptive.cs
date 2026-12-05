@@ -33,6 +33,9 @@ public static partial class PageCurlGeometry
     // a slab; there are four page corners.
     internal const int AdaptiveStreamCapacity = (((AdaptiveMaximumCuts + 1) * 4) + 8) * 3;
 
+    // One slab between each pair of neighbouring cuts, including the page ends.
+    internal const int AdaptiveMaximumStrips = AdaptiveMaximumCuts + 1;
+
     /// <summary>
     /// Builds a mesh that follows the curl instead of a fixed grid: the page is
     /// cut into strips parallel to the curl axis, with steps over the bend
@@ -53,7 +56,25 @@ public static partial class PageCurlGeometry
         PageAdaptiveMeshBuffer buffer,
         Vector2 pageSize,
         CurlPose pose,
-        PageCurlOptions options)
+        PageCurlOptions options) =>
+        BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: false);
+
+    /// <summary>
+    /// <see cref="BuildAdaptive"/>, optionally including turns across the hinge.
+    /// </summary>
+    /// <remarks>
+    /// Spread strips (G2) are complete and tested, but the public entry point
+    /// keeps rejecting spreads: accepting them changes an existing G1 assertion,
+    /// which needs maintainer approval. The rigid hinge rotation is applied to
+    /// every vertex after the cylinder mapping, as in <see cref="Build"/>; each
+    /// stream's strips are reordered by depth if the rotation breaks their order.
+    /// </remarks>
+    internal static void BuildAdaptiveCore(
+        PageAdaptiveMeshBuffer buffer,
+        Vector2 pageSize,
+        CurlPose pose,
+        PageCurlOptions options,
+        bool allowTurnAcrossHinge)
     {
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentNullException.ThrowIfNull(options);
@@ -64,7 +85,7 @@ public static partial class PageCurlGeometry
         {
             case CurlMappingKind.Cone:
                 throw new NotSupportedException("Adaptive tessellation does not support pinned-corner turns yet.");
-            case CurlMappingKind.Cylinder when mapping.TurnAcrossHinge:
+            case CurlMappingKind.Cylinder when mapping.TurnAcrossHinge && !allowTurnAcrossHinge:
                 throw new NotSupportedException("Adaptive tessellation does not support turns across the hinge yet.");
             case CurlMappingKind.Cylinder:
                 BuildCylinderStrips(buffer, in mapping);
@@ -104,6 +125,9 @@ public static partial class PageCurlGeometry
 
         var frontCount = 0;
         var backCount = 0;
+        var frontStrips = 0;
+        var backStrips = 0;
+        var spread = mapping.TurnAcrossHinge;
         var tangent = mapping.CurlStart + (mapping.Radius * mapping.TangentAngle);
         Span<Vector2> polygon = stackalloc Vector2[12];
         for (var slab = 0; slab + 1 < cutCount; slab++)
@@ -121,8 +145,10 @@ public static partial class PageCurlGeometry
             var target = isBack ? buffer.BackVertices : buffer.FrontVertices;
             ref var count = ref isBack ? ref backCount : ref frontCount;
             Debug.Assert(count + ((pointCount - 2) * 3) <= target.Length, "Adaptive stream capacity exceeded.");
+            var stripStart = count;
             var first = MapStripVertex(in mapping, polygon[0]);
             var previous = MapStripVertex(in mapping, polygon[1]);
+            var depthSum = first.Depth + previous.Depth;
             for (var i = 2; i < pointCount; i++)
             {
                 var current = MapStripVertex(in mapping, polygon[i]);
@@ -130,11 +156,79 @@ public static partial class PageCurlGeometry
                 target[count++] = previous;
                 target[count++] = current;
                 previous = current;
+                depthSum += current.Depth;
+            }
+
+            if (spread)
+            {
+                var strips = isBack ? buffer.BackStrips : buffer.FrontStrips;
+                ref var stripCount = ref isBack ? ref backStrips : ref frontStrips;
+                strips[stripCount++] = new PageAdaptiveMeshBuffer.AdaptiveStrip
+                {
+                    Start = stripStart,
+                    Count = count - stripStart,
+                    Depth = depthSum / pointCount,
+                };
             }
         }
 
         buffer.FrontVertexCount = frontCount;
         buffer.BackVertexCount = backCount;
+        buffer.LastBuildReorderedStrips = false;
+        buffer.FrontStripCount = frontStrips;
+        buffer.BackStripCount = backStrips;
+        if (spread)
+        {
+            // Slab order along the pull is depth order before the hinge
+            // rotation. The rotation tilts the sheet, so check each stream
+            // and sort its few strips by mean depth only if the order broke.
+            buffer.LastBuildReorderedStrips |= OrderStripsByDepth(buffer.FrontVertices, frontCount, buffer.FrontStrips, frontStrips, buffer.ReorderScratch);
+            buffer.LastBuildReorderedStrips |= OrderStripsByDepth(buffer.BackVertices, backCount, buffer.BackStrips, backStrips, buffer.ReorderScratch);
+        }
+    }
+
+    // Stable insertion sort of whole strips, far to near, without allocating.
+    private static bool OrderStripsByDepth(
+        MeshVertex[] vertices,
+        int vertexCount,
+        PageAdaptiveMeshBuffer.AdaptiveStrip[] strips,
+        int stripCount,
+        MeshVertex[] scratch)
+    {
+        var ordered = true;
+        for (var i = 1; i < stripCount && ordered; i++)
+        {
+            ordered = strips[i - 1].Depth <= strips[i].Depth;
+        }
+
+        if (ordered)
+        {
+            return false;
+        }
+
+        for (var i = 1; i < stripCount; i++)
+        {
+            var strip = strips[i];
+            var j = i - 1;
+            while (j >= 0 && strips[j].Depth > strip.Depth)
+            {
+                strips[j + 1] = strips[j];
+                j--;
+            }
+
+            strips[j + 1] = strip;
+        }
+
+        vertices.AsSpan(0, vertexCount).CopyTo(scratch);
+        var written = 0;
+        for (var i = 0; i < stripCount; i++)
+        {
+            scratch.AsSpan(strips[i].Start, strips[i].Count).CopyTo(vertices.AsSpan(written));
+            written += strips[i].Count;
+        }
+
+        Debug.Assert(written == vertexCount, "Reordered strips do not cover the stream.");
+        return true;
     }
 
     // Sorted cut projections from the page's minimum to its maximum: the curl
@@ -349,6 +443,11 @@ public static partial class PageCurlGeometry
     private static MeshVertex MapStripVertex(in CurlMapping mapping, Vector2 source)
     {
         var point = MapCylinderSurface(in mapping, source);
+        if (mapping.TurnAcrossHinge)
+        {
+            point = RotateAcrossHinge(in mapping, point);
+        }
+
         var pageSize = mapping.PageSize;
         var texture = new Vector2(
             Math.Clamp(source.X / pageSize.X, 0, 1),

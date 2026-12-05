@@ -71,6 +71,17 @@ bit-identical (no cracks), projected area matches the grid, overlapping
 triangles are emitted far to near, vertex counts stay at least ten times below
 the 64 by 64 grid, and building allocates nothing.
 
+Spread (across-hinge) strip meshes have a second group over about 1,400
+generated spread poses (forward, backward, upward and downward pulls on the
+same page sizes, endpoints, and both sides of the 50% threshold). It uses the
+internal `BuildAdaptiveCore`, because the public `BuildAdaptive` still rejects
+spreads (a G1 assertion that only the maintainer may change). Besides the edge
+checks it verifies that hinge vertices stay fixed, that each stream is laid out
+as whole strips in non-decreasing mean depth after the hinge rotation (with
+both the in-order and the reordering path exercised), and, wherever two
+triangles overlap on screen, that the one drawn first is no nearer at a common
+point of both.
+
 Golden-image checks render the renderer onto a CPU raster surface for 31
 fixed poses: each edge anchor at progress 0.1, 0.35, 0.6 and 0.9, diagonal
 and automatic-corner pulls, the four pinned corners, spread turns forward and
