@@ -33,7 +33,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | done 1d23107 |
 | G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | done 03e4a8b |
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | done 7a06e75 |
-| G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | todo — **Gate** |
+| G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | blocked: device evidence (impl 79ba9a1) — **Gate** |
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | todo |
 | R2 | 2 Renderer | Display-synchronized frame clock | S2 | todo — **Gate** for 120 Hz |
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | todo |
@@ -280,6 +280,17 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   keep `Grid` as the shipped default, and mark `blocked: device evidence`.
 - **Docs:** `docs/interaction-and-rendering.md` (paper model, mesh),
   `docs/architecture.md`.
+- **Status note (2026-12-05):** implemented in `79ba9a1` (renderer,
+  `PageCurlOptions.Tessellation` with `Auto`/`Grid`/`Adaptive`,
+  `PageTurnView.ActiveTessellation`, tests, benchmarks) and `8e39dbc` (S6
+  overlay shows the mesh). No device numbers exist, so `Auto` still resolves
+  to `Grid` through the internal `PageCurlRenderer.AutoTessellation`; the
+  shipped default is unchanged. CPU-side frame work is 17× (edge, spread)
+  and 30× (cone) faster in adaptive mode; on CPU raster the cone frame is
+  9% slower (scanline work of thin wedges). Switching the default also
+  needs the maintainer to approve changing an existing renderer test that
+  reads the grid buffer of a default renderer. Counts as done for
+  dependencies. See `docs/validation/g4-2026-12/README.md`.
 
 ---
 
