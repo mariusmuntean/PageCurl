@@ -159,6 +159,30 @@ internal static class GoldenImageTests
             failures.Add($"{goldenCase.Name} (adaptive cone): {comparison.Failure}");
         }
 
+        // The renderer's adaptive mode (G4, PageMeshTessellation.Adaptive):
+        // every case, idle included, through the public BuildAdaptive with
+        // adaptive-sized Skia arrays, against the same grid references.
+        var adaptiveModeCases = 0;
+        foreach (var goldenCase in cases)
+        {
+            adaptiveModeCases++;
+            using var result = Render(goldenCase, images, adaptive: true, mode: PageMeshTessellation.Adaptive);
+            using var reference = SKBitmap.Decode(Path.Combine(referenceDirectory, goldenCase.Name + ".png"));
+            if (reference is null) continue; // Reported as missing by the grid pass.
+            var comparison = Compare(reference, result.Frame, result.Silhouette);
+            if (comparison.Failure is null) continue;
+
+            Directory.CreateDirectory(failureDirectory);
+            WritePng(result.Frame, Path.Combine(failureDirectory, goldenCase.Name + ".adaptive-mode.actual.png"));
+            if (comparison.Diff is not null)
+            {
+                WritePng(comparison.Diff, Path.Combine(failureDirectory, goldenCase.Name + ".adaptive-mode.diff.png"));
+                comparison.Diff.Dispose();
+            }
+
+            failures.Add($"{goldenCase.Name} (adaptive mode): {comparison.Failure}");
+        }
+
         if (failures.Count > 0)
         {
             throw new InvalidOperationException(
@@ -172,6 +196,8 @@ internal static class GoldenImageTests
         Console.WriteLine($"GOLDEN adaptive-spread={adaptiveSpreadCases}");
         TestAssert.True(adaptiveConeCases >= 4, $"Only {adaptiveConeCases} golden cases exercised adaptive cone meshes.");
         Console.WriteLine($"GOLDEN adaptive-cone={adaptiveConeCases}");
+        TestAssert.True(adaptiveModeCases == cases.Count, $"Only {adaptiveModeCases} golden cases exercised the adaptive mode.");
+        Console.WriteLine($"GOLDEN adaptive-mode={adaptiveModeCases}");
     }
 
     private static void ConeAdaptiveBuilder(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
@@ -281,10 +307,13 @@ internal static class GoldenImageTests
         GoldenPageImages images,
         bool adaptive = false,
         PageCurlRenderer.AdaptiveMeshBuilder? spreadBuilder = null,
-        PageCurlRenderer.AdaptiveMeshBuilder? coneBuilder = null)
+        PageCurlRenderer.AdaptiveMeshBuilder? coneBuilder = null,
+        PageMeshTessellation? mode = null)
     {
         var options = new PageCurlOptions { TurnAcrossHinge = goldenCase.TurnAcrossHinge };
-        var renderer = new PageCurlRenderer(options, adaptive, spreadBuilder, coneBuilder);
+        var renderer = mode is { } tessellation
+            ? new PageCurlRenderer(options, tessellation)
+            : new PageCurlRenderer(options, adaptive, spreadBuilder, coneBuilder);
         var controller = new PageTurnController(options);
         var pageSize = goldenCase.Viewport.Size;
         if (goldenCase.Grab is { } grab)

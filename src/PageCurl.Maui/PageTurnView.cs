@@ -312,6 +312,14 @@ public sealed class PageTurnView : SKGLView
     public PageCurlOptions Options => _options;
 
     /// <summary>
+    /// Gets the mesh this view draws: <see cref="PageMeshTessellation.Grid"/> or
+    /// <see cref="PageMeshTessellation.Adaptive"/>, with
+    /// <see cref="PageMeshTessellation.Auto"/> in <see cref="PageCurlOptions.Tessellation"/>
+    /// resolved to the library default.
+    /// </summary>
+    public PageMeshTessellation ActiveTessellation => _renderer.Tessellation;
+
+    /// <summary>
     /// Gets the pixel dimensions of the most recently painted surface. It is
     /// zero until the view has produced its first paint frame.
     /// </summary>

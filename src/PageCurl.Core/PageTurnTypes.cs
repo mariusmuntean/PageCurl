@@ -128,6 +128,30 @@ public sealed class PageTurnPointerCapture
     public void Cancel() => _activePointerId = null;
 }
 
+/// <summary>How a renderer tessellates a turning page.</summary>
+/// <remarks>
+/// The choice changes only which mesh a renderer draws. <see cref="PageCurlGeometry.Build"/>
+/// and <see cref="PageCurlGeometry.BuildAdaptive"/> ignore it.
+/// </remarks>
+public enum PageMeshTessellation
+{
+    /// <summary>The library chooses. Currently <see cref="Grid"/>.</summary>
+    Auto,
+
+    /// <summary>
+    /// A <see cref="PageCurlOptions.MeshColumns"/> by <see cref="PageCurlOptions.MeshRows"/>
+    /// grid built by <see cref="PageCurlGeometry.Build"/>, the mesh of earlier releases.
+    /// </summary>
+    Grid,
+
+    /// <summary>
+    /// Strips and wedges that follow the curl, built by
+    /// <see cref="PageCurlGeometry.BuildAdaptive"/>. Far fewer vertices and no
+    /// depth sort; independent of the grid resolution.
+    /// </summary>
+    Adaptive,
+}
+
 /// <summary>Options shared by the interaction controller and the mesh builder.</summary>
 public sealed class PageCurlOptions
 {
@@ -192,6 +216,13 @@ public sealed class PageCurlOptions
     /// <summary>Angular frequency used by the critically damped settle animation.</summary>
     public float SpringFrequency { get; init; } = 18f;
 
+    /// <summary>
+    /// Mesh used by renderers such as <c>PageTurnView</c>. <see cref="PageMeshTessellation.Auto"/>
+    /// (the default) lets the library choose; set <see cref="PageMeshTessellation.Grid"/>
+    /// to keep the grid mesh regardless of future defaults.
+    /// </summary>
+    public PageMeshTessellation Tessellation { get; init; }
+
     internal void Validate()
     {
         if (MeshColumns < 2)
@@ -220,6 +251,11 @@ public sealed class PageCurlOptions
         if (!float.IsFinite(SpringFrequency) || SpringFrequency <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(SpringFrequency), "SpringFrequency must be finite and positive.");
+        }
+
+        if (Tessellation is < PageMeshTessellation.Auto or > PageMeshTessellation.Adaptive)
+        {
+            throw new ArgumentOutOfRangeException(nameof(Tessellation), "Tessellation must be a defined PageMeshTessellation value.");
         }
     }
 }

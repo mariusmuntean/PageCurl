@@ -24,9 +24,19 @@ internal readonly record struct PageCurlRenderFrame(
 internal sealed class PageCurlRenderer
 {
     private static readonly SKSamplingOptions ImageSampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
+
+    /// <summary>
+    /// Internal switch: the tessellation that <see cref="PageMeshTessellation.Auto"/>
+    /// resolves to. Adaptive meshes become the default only with device
+    /// evidence (plan item G4); until then the shipped default stays the grid.
+    /// </summary>
+    internal const PageMeshTessellation AutoTessellation = PageMeshTessellation.Grid;
+
+    private static readonly AdaptiveMeshBuilder PublicAdaptiveBuilder = PageCurlGeometry.BuildAdaptive;
     private readonly PageCurlOptions _options;
-    private readonly PageMeshBuffer _meshBuffer;
+    private PageMeshBuffer? _meshBuffer;
     private readonly PageAdaptiveMeshBuffer? _adaptiveMeshBuffer;
+    private readonly AdaptiveMeshBuilder? _edgeAdaptiveBuilder;
     private readonly AdaptiveMeshBuilder? _spreadAdaptiveBuilder;
     private readonly AdaptiveMeshBuilder? _coneAdaptiveBuilder;
     private SKPaint? _frontPaint;
@@ -46,16 +56,60 @@ internal sealed class PageCurlRenderer
     private int _previousFrontVertexCount;
     private int _previousBackVertexCount;
 
+    /// <summary>Draws the mesh selected by <see cref="PageCurlOptions.Tessellation"/>.</summary>
     public PageCurlRenderer(PageCurlOptions options)
-        : this(options, useAdaptiveMesh: false)
+        : this(options, TessellationOf(options))
     {
     }
 
     /// <summary>
-    /// Internal switch for comparing tessellations. With
+    /// Draws the given tessellation; <see cref="PageMeshTessellation.Auto"/>
+    /// resolves to <see cref="AutoTessellation"/>. In adaptive mode every
+    /// active turn (edge, spread and pinned corner) uses
+    /// <see cref="PageCurlGeometry.BuildAdaptive"/>, and the Skia arrays are
+    /// sized to the adaptive capacity instead of the grid's.
+    /// </summary>
+    internal PageCurlRenderer(PageCurlOptions options, PageMeshTessellation tessellation)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (tessellation is < PageMeshTessellation.Auto or > PageMeshTessellation.Adaptive)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tessellation));
+        }
+
+        _options = options;
+        Tessellation = tessellation == PageMeshTessellation.Auto ? AutoTessellation : tessellation;
+        int capacity;
+        if (Tessellation == PageMeshTessellation.Adaptive)
+        {
+            _adaptiveMeshBuffer = new PageAdaptiveMeshBuffer();
+            // Validates the options at construction, as the grid buffer does;
+            // an inactive pose writes a flat quad.
+            PageCurlGeometry.BuildAdaptive(_adaptiveMeshBuffer, System.Numerics.Vector2.One, default, options);
+            _edgeAdaptiveBuilder = PublicAdaptiveBuilder;
+            _spreadAdaptiveBuilder = PublicAdaptiveBuilder;
+            _coneAdaptiveBuilder = PublicAdaptiveBuilder;
+            capacity = Math.Max(_adaptiveMeshBuffer.FrontVertices.Length, _adaptiveMeshBuffer.BackVertices.Length);
+        }
+        else
+        {
+            _meshBuffer = new PageMeshBuffer(options);
+            capacity = Math.Max(_meshBuffer.FrontVertices.Length, _meshBuffer.BackVertices.Length);
+        }
+
+        _frontPoints = new SKPoint[capacity];
+        _frontTexturePoints = new SKPoint[capacity];
+        _frontColors = new SKColor[capacity];
+        _backPoints = new SKPoint[capacity];
+        _backTexturePoints = new SKPoint[capacity];
+        _backColors = new SKColor[capacity];
+        EnsureResources();
+    }
+
+    /// <summary>
+    /// Comparison switch used by tests and benchmarks since G1. With
     /// <paramref name="useAdaptiveMesh"/>, single-page edge turns use
     /// <see cref="PageCurlGeometry.BuildAdaptive"/>; other turns keep the grid.
-    /// The shipped views use the grid.
     /// </summary>
     internal PageCurlRenderer(PageCurlOptions options, bool useAdaptiveMesh)
         : this(options, useAdaptiveMesh, spreadAdaptiveBuilder: null)
@@ -63,7 +117,7 @@ internal sealed class PageCurlRenderer
     }
 
     /// <summary>
-    /// As the adaptive switch above; spread turns also use adaptive meshes when
+    /// As the comparison switch above; spread turns also use adaptive meshes when
     /// <paramref name="spreadAdaptiveBuilder"/> is given. Tests and benchmarks
     /// pass a Core builder here; the public
     /// <see cref="PageCurlGeometry.BuildAdaptive"/> builds the same spread strips.
@@ -77,6 +131,8 @@ internal sealed class PageCurlRenderer
     /// As above; pinned-corner (cone) turns also use adaptive meshes when
     /// <paramref name="coneAdaptiveBuilder"/> is given. The public
     /// <see cref="PageCurlGeometry.BuildAdaptive"/> builds the same cone wedges.
+    /// This comparison mode keeps the grid as a fallback, so it allocates both
+    /// buffers and sizes the Skia arrays to the larger (grid) capacity.
     /// </summary>
     internal PageCurlRenderer(
         PageCurlOptions options,
@@ -86,6 +142,8 @@ internal sealed class PageCurlRenderer
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
+        Tessellation = useAdaptiveMesh ? PageMeshTessellation.Adaptive : PageMeshTessellation.Grid;
+        _edgeAdaptiveBuilder = useAdaptiveMesh ? PublicAdaptiveBuilder : null;
         _spreadAdaptiveBuilder = useAdaptiveMesh ? spreadAdaptiveBuilder : null;
         _coneAdaptiveBuilder = useAdaptiveMesh ? coneAdaptiveBuilder : null;
         _meshBuffer = new PageMeshBuffer(options);
@@ -101,10 +159,20 @@ internal sealed class PageCurlRenderer
         EnsureResources();
     }
 
-    public PageMeshBuffer MeshBuffer => _meshBuffer;
+    /// <summary>The resolved tessellation: <see cref="PageMeshTessellation.Grid"/> or <see cref="PageMeshTessellation.Adaptive"/>.</summary>
+    internal PageMeshTessellation Tessellation { get; }
 
-    /// <summary>The adaptive buffer, when the internal switch is on.</summary>
+    /// <summary>
+    /// The grid buffer. Adaptive renderers do not draw it and create it only
+    /// when it is first requested here.
+    /// </summary>
+    public PageMeshBuffer MeshBuffer => _meshBuffer ??= new PageMeshBuffer(_options);
+
+    /// <summary>The adaptive buffer, when adaptive meshes are enabled.</summary>
     internal PageAdaptiveMeshBuffer? AdaptiveMeshBuffer => _adaptiveMeshBuffer;
+
+    /// <summary>Length of each Skia vertex array (front and back).</summary>
+    internal int SkiaVertexCapacity => Math.Max(_frontPoints.Length, _backPoints.Length);
 
     /// <summary>Whether the last active frame was drawn from the adaptive buffer.</summary>
     internal bool LastFrameUsedAdaptiveMesh { get; private set; }
@@ -115,6 +183,12 @@ internal sealed class PageCurlRenderer
         System.Numerics.Vector2 pageSize,
         CurlPose pose,
         PageCurlOptions options);
+
+    private static PageMeshTessellation TessellationOf(PageCurlOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.Tessellation;
+    }
 
     /// <summary>
     /// Draws a frame. <paramref name="context"/> is the surface's GPU context,
@@ -146,25 +220,15 @@ internal sealed class PageCurlRenderer
         MeshVertex[] backVertices;
         int backVertexCount;
         var isCone = frame.Pose.LockedAnchor.IsCorner();
-        if (_adaptiveMeshBuffer is not null
-            && (isCone
-                ? _coneAdaptiveBuilder is not null
-                : !_options.TurnAcrossHinge || _spreadAdaptiveBuilder is not null))
+        var adaptiveBuilder = _adaptiveMeshBuffer is null
+            ? null
+            : isCone
+                ? _coneAdaptiveBuilder
+                : _options.TurnAcrossHinge ? _spreadAdaptiveBuilder : _edgeAdaptiveBuilder;
+        if (adaptiveBuilder is not null)
         {
-            if (isCone)
-            {
-                _coneAdaptiveBuilder!(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
-            }
-            else if (_options.TurnAcrossHinge)
-            {
-                _spreadAdaptiveBuilder!(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
-            }
-            else
-            {
-                PageCurlGeometry.BuildAdaptive(_adaptiveMeshBuffer, pageSize, frame.Pose, _options);
-            }
-
-            frontVertices = _adaptiveMeshBuffer.FrontVertices;
+            adaptiveBuilder(_adaptiveMeshBuffer!, pageSize, frame.Pose, _options);
+            frontVertices = _adaptiveMeshBuffer!.FrontVertices;
             frontVertexCount = _adaptiveMeshBuffer.FrontVertexCount;
             backVertices = _adaptiveMeshBuffer.BackVertices;
             backVertexCount = _adaptiveMeshBuffer.BackVertexCount;
@@ -172,11 +236,12 @@ internal sealed class PageCurlRenderer
         }
         else
         {
-            PageCurlGeometry.Build(_meshBuffer, pageSize, frame.Pose, _options);
-            frontVertices = _meshBuffer.FrontVertices;
-            frontVertexCount = _meshBuffer.FrontVertexCount;
-            backVertices = _meshBuffer.BackVertices;
-            backVertexCount = _meshBuffer.BackVertexCount;
+            var meshBuffer = _meshBuffer!;
+            PageCurlGeometry.Build(meshBuffer, pageSize, frame.Pose, _options);
+            frontVertices = meshBuffer.FrontVertices;
+            frontVertexCount = meshBuffer.FrontVertexCount;
+            backVertices = meshBuffer.BackVertices;
+            backVertexCount = meshBuffer.BackVertexCount;
             LastFrameUsedAdaptiveMesh = false;
         }
 

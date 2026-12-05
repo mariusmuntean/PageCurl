@@ -123,6 +123,25 @@ internal static class Program
         yield return AdaptiveConeBuildScenario("build adaptive cone min sine", new(w, h), Vector2.Zero);
         yield return BuildScenario("build cone min sine 64x64", grid64, false, PageAnchor.TopLeft, new(w, h), Vector2.Zero);
         yield return RenderScenario("render adaptive cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), adaptive: true);
+
+        // G4: the renderer's adaptive mode (PageMeshTessellation.Adaptive):
+        // every turn kind uses the public BuildAdaptive and the Skia arrays
+        // are sized to the adaptive capacity. The scenarios above keep the
+        // G1-G3 comparison mode (grid-sized arrays).
+        yield return RenderScenario("render adaptive mode edge", grid64, false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), mode: PageMeshTessellation.Adaptive);
+        yield return RenderScenario("render adaptive mode spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), mode: PageMeshTessellation.Adaptive);
+        yield return RenderScenario("render adaptive mode cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), mode: PageMeshTessellation.Adaptive);
+
+        // CPU-side frame work (mesh build, vertex conversion, SKVertices copy)
+        // on a canvas that discards draws, so rasterization is excluded. This
+        // is the part a GPU backend pays on the UI thread.
+        foreach (var mode in new[] { PageMeshTessellation.Grid, PageMeshTessellation.Adaptive })
+        {
+            var label = mode == PageMeshTessellation.Grid ? "grid" : "adaptive";
+            yield return RenderScenario($"cpu frame {label} edge", grid64, false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), mode: mode, noDraw: true);
+            yield return RenderScenario($"cpu frame {label} spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), mode: mode, noDraw: true);
+            yield return RenderScenario($"cpu frame {label} cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), mode: mode, noDraw: true);
+        }
     }
 
     private static void BuildAdaptiveCone(PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options) =>
@@ -180,17 +199,29 @@ internal static class Program
         return new Scenario(name, 200, () => PageCurlGeometry.Build(buffer, PageSize, pose, options), detail);
     }
 
-    private static Scenario RenderScenario(string name, PageCurlOptions mesh, bool spread, PageAnchor? anchor, Vector2 grab, Vector2 pointer, bool adaptive = false)
+    private static Scenario RenderScenario(
+        string name,
+        PageCurlOptions mesh,
+        bool spread,
+        PageAnchor? anchor,
+        Vector2 grab,
+        Vector2 pointer,
+        bool adaptive = false,
+        PageMeshTessellation? mode = null,
+        bool noDraw = false)
     {
         var options = new PageCurlOptions { MeshColumns = mesh.MeshColumns, MeshRows = mesh.MeshRows, TurnAcrossHinge = spread };
-        var renderer = new PageCurlRenderer(
-            options,
-            adaptive,
-            adaptive && spread ? BuildAdaptiveSpread : null,
-            adaptive && anchor is { } corner && corner.IsCorner() ? BuildAdaptiveCone : null);
+        var renderer = mode is { } tessellation
+            ? new PageCurlRenderer(options, tessellation)
+            : new PageCurlRenderer(
+                options,
+                adaptive,
+                adaptive && spread ? BuildAdaptiveSpread : null,
+                adaptive && anchor is { } corner && corner.IsCorner() ? BuildAdaptiveCone : null);
         var canvasWidth = spread ? (int)PageSize.X * 2 : (int)PageSize.X;
         var viewport = new PageViewportRect(new Vector2(spread ? PageSize.X : 0, 0), PageSize);
-        var surface = SKSurface.Create(new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var surface = noDraw ? null : SKSurface.Create(new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var canvas = surface?.Canvas ?? new SKNoDrawCanvas(canvasWidth, (int)PageSize.Y);
         var front = CreatePage(new SKColor(0xFF, 0xFC, 0xF2), new SKColor(0x1C, 0x2A, 0x48));
         var under = CreatePage(new SKColor(0xFF, 0xF0, 0xF0), new SKColor(0x5A, 0x16, 0x16));
         PageTurnSnapshot snapshot = default;
@@ -198,25 +229,27 @@ internal static class Program
         var frame = new PageCurlRenderFrame(
             new SKColor(0xEB, 0xEB, 0xEB), viewport, front, null, under, null,
             PageBacksideMode.MirroredFront, 0.82f, SKColors.White, snapshot, pose);
-        renderer.Render(surface.Canvas, null, in frame);
+        renderer.Render(canvas, null, in frame);
         var detail = anchor is null
             ? "idle"
             : renderer.LastFrameUsedAdaptiveMesh
                 ? $"vertices={renderer.AdaptiveMeshBuffer!.FrontVertexCount + renderer.AdaptiveMeshBuffer.BackVertexCount} (adaptive)"
                 : $"vertices={renderer.MeshBuffer.FrontVertexCount + renderer.MeshBuffer.BackVertexCount}";
+        if (mode is not null) detail += $" arrays={renderer.SkiaVertexCapacity}";
         return new Scenario(
             name,
-            anchor is null ? 40 : 10,
+            anchor is null ? 40 : noDraw ? 50 : 10,
             () =>
             {
-                renderer.Render(surface.Canvas, null, in frame);
-                surface.Flush();
+                renderer.Render(canvas, null, in frame);
+                surface?.Flush();
             },
             detail,
             () =>
             {
                 renderer.ReleaseResources();
-                surface.Dispose();
+                if (surface is null) canvas.Dispose();
+                surface?.Dispose();
                 front.Dispose();
                 under.Dispose();
             });
