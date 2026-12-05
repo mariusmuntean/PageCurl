@@ -6,7 +6,7 @@ namespace PageCurl.Core.Tests;
 /// <summary>
 /// Strip tessellation of spread (across-hinge) turns through the internal
 /// <see cref="PageCurlGeometry.BuildAdaptiveCore"/>. The public
-/// <see cref="PageCurlGeometry.BuildAdaptive"/> still rejects spreads.
+/// <see cref="PageCurlGeometry.BuildAdaptive"/> produces the same output.
 /// </summary>
 internal static class PageCurlAdaptiveSpreadMeshTests
 {
@@ -29,7 +29,7 @@ internal static class PageCurlAdaptiveSpreadMeshTests
         Overlapping_triangles_are_drawn_far_to_near(cases, buffer);
         Vertex_counts_are_bounded_and_far_below_the_grid(cases, buffer);
         Building_does_not_allocate(cases, buffer);
-        Public_entry_point_still_rejects_spreads(cases, buffer);
+        Public_entry_point_matches_the_internal_builder(cases, buffer);
         Single_page_output_is_unchanged_by_the_spread_path(buffer);
     }
 
@@ -309,23 +309,20 @@ internal static class PageCurlAdaptiveSpreadMeshTests
         TestAssert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
-    // Accepting spreads publicly changes a G1 assertion; until the maintainer
-    // approves that, the public entry point must keep rejecting them.
-    private static void Public_entry_point_still_rejects_spreads(List<PoseCase> cases, PageAdaptiveMeshBuffer buffer)
+    // The maintainer approved replacing the former "still rejects spreads"
+    // placeholder with this check (2026-12-05).
+    private static void Public_entry_point_matches_the_internal_builder(List<PoseCase> cases, PageAdaptiveMeshBuffer buffer)
     {
+        var other = new PageAdaptiveMeshBuffer();
         foreach (var poseCase in cases.Take(16))
         {
-            var threw = false;
-            try
-            {
-                PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
-            }
-            catch (NotSupportedException)
-            {
-                threw = true;
-            }
-
-            TestAssert.True(threw, $"{poseCase.Name}: public BuildAdaptive accepted a spread.");
+            PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
+            Build(other, poseCase);
+            TestAssert.True(buffer.FrontVertexCount + buffer.BackVertexCount > 0, $"{poseCase.Name}: public BuildAdaptive built an empty mesh.");
+            TestAssert.True(
+                buffer.FrontVertices.AsSpan(0, buffer.FrontVertexCount).SequenceEqual(other.FrontVertices.AsSpan(0, other.FrontVertexCount))
+                    && buffer.BackVertices.AsSpan(0, buffer.BackVertexCount).SequenceEqual(other.BackVertices.AsSpan(0, other.BackVertexCount)),
+                $"{poseCase.Name}: public BuildAdaptive differs from the internal builder.");
         }
     }
 

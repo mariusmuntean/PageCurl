@@ -110,7 +110,8 @@ internal static class GoldenImageTests
             failures.Add($"{goldenCase.Name} (adaptive): {comparison.Failure}");
         }
 
-        // Spread strips (G2) are reached through the internal Core builder;
+        // Spread strips (G2), through the internal Core builder (same output as
+        // the public BuildAdaptive);
         // they must reproduce the same grid references and tolerance.
         var adaptiveSpreadCases = 0;
         foreach (var goldenCase in cases)

@@ -247,6 +247,9 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   `BuildAdaptiveCore(..., allowTurnAcrossHinge: true)`. The public
   `BuildAdaptive` still rejects spreads because a G1 assertion expects that;
   changing it needs the maintainer. See `docs/validation/g2-2026-12/README.md`.
+  Follow-up (2026-12-05, maintainer-approved): the public `BuildAdaptive` now
+  builds spreads; the rejection placeholders were replaced by
+  public-equals-internal checks.
 
 ### G3 — Wedge tessellation for pinned corners
 
@@ -261,6 +264,9 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   `BuildAdaptive` still rejects cones; the maintainer approved replacing that
   G1 assertion in a separate follow-up after G3. See
   `docs/validation/g3-2026-12/README.md`.
+  Follow-up (2026-12-05, maintainer-approved): the public `BuildAdaptive` now
+  builds cones; the rejection placeholders were replaced by
+  public-equals-internal checks.
 
 ### G4 — Adaptive meshes by default — Gate
 

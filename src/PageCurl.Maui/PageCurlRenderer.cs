@@ -64,10 +64,9 @@ internal sealed class PageCurlRenderer
 
     /// <summary>
     /// As the adaptive switch above; spread turns also use adaptive meshes when
-    /// <paramref name="spreadAdaptiveBuilder"/> is given. Spread strips exist
-    /// only behind an internal Core entry point, which tests and benchmarks
-    /// can pass here; the public <see cref="PageCurlGeometry.BuildAdaptive"/>
-    /// still rejects spreads.
+    /// <paramref name="spreadAdaptiveBuilder"/> is given. Tests and benchmarks
+    /// pass a Core builder here; the public
+    /// <see cref="PageCurlGeometry.BuildAdaptive"/> builds the same spread strips.
     /// </summary>
     internal PageCurlRenderer(PageCurlOptions options, bool useAdaptiveMesh, AdaptiveMeshBuilder? spreadAdaptiveBuilder)
         : this(options, useAdaptiveMesh, spreadAdaptiveBuilder, coneAdaptiveBuilder: null)
@@ -76,8 +75,8 @@ internal sealed class PageCurlRenderer
 
     /// <summary>
     /// As above; pinned-corner (cone) turns also use adaptive meshes when
-    /// <paramref name="coneAdaptiveBuilder"/> is given. Cone wedges exist only
-    /// behind the same internal Core entry point as spread strips.
+    /// <paramref name="coneAdaptiveBuilder"/> is given. The public
+    /// <see cref="PageCurlGeometry.BuildAdaptive"/> builds the same cone wedges.
     /// </summary>
     internal PageCurlRenderer(
         PageCurlOptions options,

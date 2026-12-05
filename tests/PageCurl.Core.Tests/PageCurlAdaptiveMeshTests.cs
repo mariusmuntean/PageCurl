@@ -29,7 +29,7 @@ internal static class PageCurlAdaptiveMeshTests
         Vertex_counts_are_bounded_and_far_below_the_grid(cases, buffer);
         Building_does_not_allocate(cases, buffer);
         Inactive_and_invalid_poses_build_a_flat_page(buffer);
-        Unsupported_poses_and_arguments_are_rejected(buffer);
+        Spread_and_cone_poses_build_and_bad_arguments_are_rejected(buffer);
         Grid_build_is_unchanged_by_the_adaptive_entry_point(cases, buffer);
     }
 
@@ -289,7 +289,9 @@ internal static class PageCurlAdaptiveMeshTests
         TestAssert.True(buffer.FrontVertices.Take(6).All(v => v.Position == Vector2.Zero), "Invalid size was not degenerate.");
     }
 
-    private static void Unsupported_poses_and_arguments_are_rejected(PageAdaptiveMeshBuffer buffer)
+    // Spreads and cones were rejected here until G2 and G3 landed; the
+    // maintainer approved replacing those placeholder assertions (2026-12-05).
+    private static void Spread_and_cone_poses_build_and_bad_arguments_are_rejected(PageAdaptiveMeshBuffer buffer)
     {
         var pageSize = new Vector2(300, 400);
         var options = new PageCurlOptions();
@@ -297,14 +299,16 @@ internal static class PageCurlAdaptiveMeshTests
         TestAssert.True(controller.BeginDrag(new Vector2(300, 400), pageSize, PageAnchor.TopLeft));
         controller.UpdateDrag(new Vector2(200, 300));
         var cone = controller.GetCurlPose(pageSize);
-        AssertThrows<NotSupportedException>(() => PageCurlGeometry.BuildAdaptive(buffer, pageSize, cone, options));
+        TestAssert.Equal(CurlMappingKind.Cone, PageCurlGeometry.PrepareMapping(pageSize, cone, options).Kind);
+        AssertPublicBuildMatchesInternal(buffer, pageSize, cone, options, "cone");
 
         var spread = new PageCurlOptions { TurnAcrossHinge = true };
         var spreadController = new PageTurnController(spread);
         TestAssert.True(spreadController.BeginDrag(new Vector2(300, 200), pageSize, PageAnchor.Left));
         spreadController.UpdateDrag(new Vector2(100, 200));
         var spreadPose = spreadController.GetCurlPose(pageSize);
-        AssertThrows<NotSupportedException>(() => PageCurlGeometry.BuildAdaptive(buffer, pageSize, spreadPose, spread));
+        TestAssert.True(PageCurlGeometry.PrepareMapping(pageSize, spreadPose, spread).TurnAcrossHinge, "Spread pose does not turn across the hinge.");
+        AssertPublicBuildMatchesInternal(buffer, pageSize, spreadPose, spread, "spread");
 
         var pose = CurlPose.Inactive(PageTurnDirection.Forward);
         AssertThrows<ArgumentNullException>(() => PageCurlGeometry.BuildAdaptive(null!, pageSize, pose, options));
@@ -408,6 +412,27 @@ internal static class PageCurlAdaptiveMeshTests
         }
 
         return area;
+    }
+
+    private static void AssertPublicBuildMatchesInternal(
+        PageAdaptiveMeshBuffer buffer, Vector2 pageSize, CurlPose pose, PageCurlOptions options, string name)
+    {
+        PageCurlGeometry.BuildAdaptive(buffer, pageSize, pose, options);
+        TestAssert.True(
+            buffer.FrontVertexCount + buffer.BackVertexCount > 0
+                && buffer.FrontVertexCount % 3 == 0 && buffer.BackVertexCount % 3 == 0,
+            $"{name}: public build has {buffer.FrontVertexCount} front and {buffer.BackVertexCount} back vertices.");
+        TestAssert.True(
+            buffer.FrontVertices.Take(buffer.FrontVertexCount).Concat(buffer.BackVertices.Take(buffer.BackVertexCount))
+                .All(v => float.IsFinite(v.Position.X) && float.IsFinite(v.Position.Y) && float.IsFinite(v.Depth)),
+            $"{name}: public build has a non-finite vertex.");
+
+        var reference = new PageAdaptiveMeshBuffer();
+        PageCurlGeometry.BuildAdaptiveCore(reference, pageSize, pose, options, allowTurnAcrossHinge: true, allowPinnedCorners: true);
+        TestAssert.True(
+            buffer.FrontVertices.AsSpan(0, buffer.FrontVertexCount).SequenceEqual(reference.FrontVertices.AsSpan(0, reference.FrontVertexCount))
+                && buffer.BackVertices.AsSpan(0, buffer.BackVertexCount).SequenceEqual(reference.BackVertices.AsSpan(0, reference.BackVertexCount)),
+            $"{name}: public build differs from the internal builder.");
     }
 
     private static void AssertThrows<TException>(Action action)

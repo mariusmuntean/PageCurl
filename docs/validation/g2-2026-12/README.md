@@ -23,6 +23,15 @@ projects `PageCurl.Maui.Tests` and `PageCurl.Benchmarks` (not to
 `PageCurl.Maui`). `PageCurlRenderer` gains an internal constructor that takes
 a spread builder; the shipped views are unchanged and still use `Build`.
 
+**Follow-up (2026-12-05).** The maintainer approved enabling spreads in the
+public `BuildAdaptive` and replacing the placeholder assertions: the spread
+case in `Unsupported_poses_and_arguments_are_rejected` (now
+`Spread_and_cone_poses_build_and_bad_arguments_are_rejected`) and
+`Public_entry_point_still_rejects_spreads` (now
+`Public_entry_point_matches_the_internal_builder`). Both now assert that the
+public call builds the same mesh as the internal builder. The views still
+draw the grid; switching the default is G4.
+
 ## Adaptive spread versus grid (four runs)
 
 | Scenario | Grid 64×64 median | Adaptive median | Ratio |

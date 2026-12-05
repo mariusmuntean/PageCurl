@@ -74,8 +74,9 @@ the 64 by 64 grid, and building allocates nothing.
 Spread (across-hinge) strip meshes have a second group over about 1,400
 generated spread poses (forward, backward, upward and downward pulls on the
 same page sizes, endpoints, and both sides of the 50% threshold). It uses the
-internal `BuildAdaptiveCore`, because the public `BuildAdaptive` still rejects
-spreads (a G1 assertion that only the maintainer may change). Besides the edge
+internal `BuildAdaptiveCore` and checks that the public `BuildAdaptive` gives
+identical output for 16 of the poses (this replaced the former rejection
+placeholders, with maintainer approval, on 2026-12-05). Besides the edge
 checks it verifies that hinge vertices stay fixed, that each stream is laid out
 as whole strips in non-decreasing mean depth after the hinge rotation (with
 both the in-order and the reordering path exercised), and, wherever two
@@ -84,7 +85,8 @@ point of both.
 
 Pinned-corner (cone) wedge meshes have a third group over about 1,050
 generated poses on all four corners and the same page sizes, including the
-minimum cone sine and a sine of one, through the same internal builder. Besides
+minimum cone sine and a sine of one, through the same internal builder, again
+with a public-equals-internal check over 16 poses. Besides
 the reference-mapping, tiling, crack, projected-area, vertex-count and
 allocation checks it verifies that the apex stays pinned and its full-shade
 highlight stays inside the ring cut, that every wedge faces front, that the

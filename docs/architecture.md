@@ -29,21 +29,20 @@ stream by depth. The renderer draws the destination page, then the outgoing
 page front and turned underside.
 
 `PageCurlGeometry.BuildAdaptive` is a second, additive tessellation for
-single-page edge turns. It writes `PageAdaptiveMeshBuffer`, a fixed-capacity
+edge, spread and pinned-corner turns. It writes `PageAdaptiveMeshBuffer`, a fixed-capacity
 buffer independent of `MeshColumns` and `MeshRows`. Because the cylinder
 mapping depends only on a point's projection onto the pull direction, the page
 is cut into strips parallel to the curl axis: at the curl start, at bend steps
 that get finer towards the front/back tangent, exactly at the tangent and at
 the end of the half turn. Each strip is the page rectangle clipped by two
 parallel lines and fan-triangulated; every vertex comes from the reference
-mapping, and strips are emitted far to near, so no sort is needed. The public
-entry point throws `NotSupportedException` for pinned corners and spreads.
+mapping, and strips are emitted far to near, so no sort is needed. Spreads and
+pinned corners are described below.
 
-Spread (across-hinge) strips exist behind the internal
-`PageCurlGeometry.BuildAdaptiveCore(..., allowTurnAcrossHinge: true)`; the
-public `BuildAdaptive` still throws `NotSupportedException` for spreads,
-because accepting them changes an existing G1 assertion and needs maintainer
-approval. The rigid hinge rotation is applied to every strip vertex after the
+Spread (across-hinge) strips are built by the same public `BuildAdaptive`
+(since 2026-12-05, with maintainer approval; G2 first reached them only
+through the internal `BuildAdaptiveCore`, whose per-kind switches remain for
+tests). The rigid hinge rotation is applied to every strip vertex after the
 cylinder mapping, as in `Build`. Each stream records its strips; when the
 rotation breaks non-decreasing mean depth, the few strips are reordered
 through a fixed scratch array. Each stream lies on one side of the tangent,
@@ -52,9 +51,9 @@ than a visible change. The shipped views still use `Build`; `PageCurlRenderer`
 has an internal switch, used only by tests and benchmarks, that draws
 adaptive meshes, and spreads only when a spread builder is passed to it.
 
-Pinned-corner (cone) wedges exist behind the same internal entry point
-(`allowPinnedCorners: true`). The cone mapping is linear along each material
-ray from the pinned corner, and its shade depends on the angle alone, so the
+Pinned-corner (cone) wedges are built by the public `BuildAdaptive` as well
+(internal `allowPinnedCorners: true` before 2026-12-05). The cone mapping is
+linear along each material ray from the pinned corner, and its shade depends on the angle alone, so the
 page is cut into wedges around the apex: exact rays along both page edges and
 to the far corner, angular steps sized from the same texture-error bound, and
 one ring cut close to the apex, because the reference mapping gives the apex

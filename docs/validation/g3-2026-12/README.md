@@ -19,6 +19,15 @@ must be removed in the same change.
 builder. The shipped views construct the renderer without the adaptive switch
 and still draw the grid from `Build`.
 
+**Follow-up (2026-12-05).** The maintainer approved enabling pinned-corner
+(cone) turns in the public `BuildAdaptive` and replacing the placeholder assertions: the cone
+case in `Unsupported_poses_and_arguments_are_rejected` (now
+`Spread_and_cone_poses_build_and_bad_arguments_are_rejected`) and
+`Public_entry_point_still_rejects_cones` (now
+`Public_entry_point_matches_the_internal_builder`). Both now assert that the
+public call builds the same mesh as the internal builder. The views still
+draw the grid; switching the default is G4.
+
 ## Tessellation
 
 The cone mapping is linear along each material ray from the pinned corner, and

@@ -107,14 +107,16 @@ internal static class Program
         yield return AdaptiveBuildScenario("build adaptive edge straight", PageAnchor.Left, new(w, h * 0.5f), new(w * 0.5f, h * 0.5f));
         yield return RenderScenario("render adaptive edge", grid64, false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), adaptive: true);
 
-        // G2: spread strips, through the internal Core builder. The first pose
+        // G2: spread strips, through the internal Core builder (same output as
+        // the public BuildAdaptive). The first pose
         // is the "build spread" pose, past the 50% threshold; the second is
         // before it. Both have a turned-over part and take the reorder path.
         yield return AdaptiveSpreadBuildScenario("build adaptive spread", new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f));
         yield return AdaptiveSpreadBuildScenario("build adaptive spread early", new(w, h * 0.5f), new(w * 0.4f, h * 0.45f));
         yield return RenderScenario("render adaptive spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), adaptive: true);
 
-        // G3: cone wedges, through the internal Core builder. The first pose is
+        // G3: cone wedges, through the internal Core builder (same output as
+        // the public BuildAdaptive). The first pose is
         // the "build cone" pose; the second pulls the pointer to the pinned
         // corner, the minimum cone sine, where the page wraps around the apex.
         yield return AdaptiveConeBuildScenario("build adaptive cone", new(w, h * 0.8f), new(w * 0.6f, h * 0.6f));

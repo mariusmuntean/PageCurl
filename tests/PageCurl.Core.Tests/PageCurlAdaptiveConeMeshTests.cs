@@ -6,7 +6,7 @@ namespace PageCurl.Core.Tests;
 /// <summary>
 /// Wedge tessellation of pinned-corner (cone) turns through the internal
 /// <see cref="PageCurlGeometry.BuildAdaptiveCore"/>. The public
-/// <see cref="PageCurlGeometry.BuildAdaptive"/> still rejects cones.
+/// <see cref="PageCurlGeometry.BuildAdaptive"/> produces the same output.
 /// </summary>
 internal static class PageCurlAdaptiveConeMeshTests
 {
@@ -37,7 +37,7 @@ internal static class PageCurlAdaptiveConeMeshTests
         Overlapping_triangles_lie_at_equal_depth(cases, buffer);
         Vertex_counts_are_bounded_and_far_below_the_grid(cases, buffer);
         Building_does_not_allocate(cases, buffer);
-        Public_entry_point_still_rejects_cones(cases, buffer);
+        Public_entry_point_matches_the_internal_builder(cases, buffer);
         Edge_and_spread_output_is_unchanged_by_the_cone_path(buffer);
         A_grab_behind_the_apex_wraps_on_both_branches(buffer);
     }
@@ -378,23 +378,20 @@ internal static class PageCurlAdaptiveConeMeshTests
         TestAssert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
-    // Accepting cones publicly changes a G1 assertion; that is a separate,
-    // approved change, so the public entry point keeps rejecting them here.
-    private static void Public_entry_point_still_rejects_cones(List<PoseCase> cases, PageAdaptiveMeshBuffer buffer)
+    // The maintainer approved replacing the former "still rejects cones"
+    // placeholder with this check (2026-12-05).
+    private static void Public_entry_point_matches_the_internal_builder(List<PoseCase> cases, PageAdaptiveMeshBuffer buffer)
     {
+        var other = new PageAdaptiveMeshBuffer();
         foreach (var poseCase in cases.Take(16))
         {
-            var threw = false;
-            try
-            {
-                PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
-            }
-            catch (NotSupportedException)
-            {
-                threw = true;
-            }
-
-            TestAssert.True(threw, $"{poseCase.Name}: public BuildAdaptive accepted a cone.");
+            PageCurlGeometry.BuildAdaptive(buffer, poseCase.PageSize, poseCase.Pose, poseCase.Options);
+            Build(other, poseCase);
+            TestAssert.True(buffer.FrontVertexCount + buffer.BackVertexCount > 0, $"{poseCase.Name}: public BuildAdaptive built an empty mesh.");
+            TestAssert.True(
+                buffer.FrontVertices.AsSpan(0, buffer.FrontVertexCount).SequenceEqual(other.FrontVertices.AsSpan(0, other.FrontVertexCount))
+                    && buffer.BackVertices.AsSpan(0, buffer.BackVertexCount).SequenceEqual(other.BackVertices.AsSpan(0, other.BackVertexCount)),
+                $"{poseCase.Name}: public BuildAdaptive differs from the internal builder.");
         }
     }
 

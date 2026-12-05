@@ -46,27 +46,26 @@ public static partial class PageCurlGeometry
     /// <remarks>
     /// <see cref="PageCurlOptions.MeshColumns"/> and <see cref="PageCurlOptions.MeshRows"/>
     /// are ignored. Inactive or invalid poses produce the same flat quad as
-    /// <see cref="Build"/>.
+    /// <see cref="Build"/>. Edge turns, turns across the hinge
+    /// (<see cref="PageCurlOptions.TurnAcrossHinge"/>) and pinned-corner (cone)
+    /// turns are all supported; pinned corners are cut into wedges around the
+    /// apex instead of strips.
     /// </remarks>
-    /// <exception cref="NotSupportedException">
-    /// The pose is a pinned-corner turn, or <see cref="PageCurlOptions.TurnAcrossHinge"/>
-    /// is set; adaptive tessellation does not cover those turns yet.
-    /// </exception>
     public static void BuildAdaptive(
         PageAdaptiveMeshBuffer buffer,
         Vector2 pageSize,
         CurlPose pose,
         PageCurlOptions options) =>
-        BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: false);
+        BuildAdaptiveCore(buffer, pageSize, pose, options, allowTurnAcrossHinge: true, allowPinnedCorners: true);
 
     /// <summary>
-    /// <see cref="BuildAdaptive"/>, optionally including turns across the hinge
-    /// and pinned-corner (cone) turns.
+    /// <see cref="BuildAdaptive"/>, with turns across the hinge and
+    /// pinned-corner (cone) turns each switchable.
     /// </summary>
     /// <remarks>
-    /// Spread strips (G2) and cone wedges (G3) are complete and tested, but the
-    /// public entry point keeps rejecting them: accepting them changes an
-    /// existing G1 assertion, which is left to a separate, approved change.
+    /// The public entry point enables both. The switches remain so tests can
+    /// show that each path leaves the others' output unchanged; a disabled
+    /// kind throws <see cref="NotSupportedException"/>.
     /// The rigid hinge rotation is applied to every vertex after the cylinder
     /// mapping, as in <see cref="Build"/>; each stream's strips are reordered
     /// by depth if the rotation breaks their order.
