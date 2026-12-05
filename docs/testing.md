@@ -95,6 +95,32 @@ and `BuildAdaptive` output unchanged by the option. In adaptive mode, edge,
 spread and pinned-corner frames must equal the G1 to G3 comparison renderer
 pixel for pixel while the Skia arrays are sized to the adaptive capacity, and
 warmed adaptive frames must allocate only the two vertex wrappers.
+Render backend checks (plan item R4) drive the PageCurl handler with fake
+surfaces, since the neutral target has no native views. `RenderBackend`
+defaults to `Auto`, `ActiveRenderBackend` to `Gpu` and is read-only, undefined
+values are rejected, and without the handler a request changes nothing.
+`UsePageCurl()` must register the handler for `PageTurnView` in either order
+with `UseSkiaSharp()`, while `PageTurnView` without it, and SkiaSharp's own
+views with it, keep SkiaSharp's handlers. Through the handler, GPU frames are
+the view's paint event, surface touches drive a gesture to completion,
+invalidation and touch settings reach the surface, raster frames raise the
+paint event without context or render target and draw the front page, drags
+draw half-resolution frames and idle frames full resolution, and runtime
+switches replace the surface once per change while late frames from a
+replaced surface are ignored. `Auto` falls back once when the GPU surface
+cannot be created (a forced GPU throws and keeps the current surface), and
+when a GPU frame has no context (on the UI thread, after the draw; a forced
+GPU records the failure without switching). The watchdog runs on an injected
+clock: nothing is scheduled while hidden, one check per window, a fallback only
+after 3 s shown without a frame, none after a frame, a full new window after
+the view is hidden or shown again, nothing for `Gpu` or `Software`, and stale
+checks after teardown do nothing. Teardown disposes the surface and the owned
+low-resolution surface and keeps caller images. Software-renderer checks
+require adaptive meshes (wedges for pinned corners), no mipmaps or uploads,
+explicit tessellation options honored, and motion frames that are exact two by
+two replicas within 12 levels mean difference of the full frame (a two pixel
+shift fails), odd sizes fully covered, and warmed frames that allocate only
+the vertex wrappers (idle frames nothing).
 
 Allocation checks in the MAUI runner measure inside `AllocationWindow`: a
 blocking collection first, then a no-GC region, because
@@ -165,7 +191,11 @@ the two spread cases with spread strip meshes, through the internal Core
 builder, against the same references. A fourth pass renders the four
 pinned-corner cases with cone wedges the same way. A fifth pass renders all
 31 cases, idle included, with the renderer in adaptive mode
-(`PageMeshTessellation.Adaptive`) against the same references. On the CPU raster path a
+(`PageMeshTessellation.Adaptive`) against the same references. A sixth pass
+renders all 31 cases through the software backend's renderer (adaptive
+meshes, no mipmaps, no texture uploads) at full resolution against the same
+references; its reduced-resolution motion frames are compared with these
+frames in the render backend checks. On the CPU raster path a
 `SolidColor` backside renders black because vertex colors modulate the black
 paint when no shader is set; the references record this current behavior.
 
@@ -223,6 +253,24 @@ opt-in renderer cap. Capture time and footprint for a 1170 by 1560 pixel
 page are logged as `PERF_R3`; the fixture asserts only that the single-pass
 median is below the three-pass median.
 
+Render backend probes (plan item R4) attach the PageCurl handler (what
+`UsePageCurl()` registers) to views before they join a layout, with the
+layout's MAUI context. `Auto` must host SkiaSharp's GPU view (an `SKMetalView`
+on Mac Catalyst) filling the container, paint with a `GRContext`, upload the
+R1 copies and complete a turn. Switching to `Software` must host the
+`SKCanvasView`, show the front page on screen (snapshot pixel), draw drag
+frames at half resolution and the idle frame at full, and complete a turn;
+`Auto` must restore the GPU view; teardown must empty the container and keep
+caller images. A GPU view that cannot be created falls back to the canvas
+view. A shown GPU surface that never paints falls back after the watchdog
+timeout (shortened to 0.6 s in the fixture; the neutral checks cover the 3 s
+default) while a hidden one is kept. `PAGECURL_PERF_R4_ROUNDS=<n>` adds `n`
+timed rounds of GPU, half-resolution and full-resolution software turns of a
+1170 by 1560 pixel page, logged as `PERF_R4`; hosted runs skip it to stay within
+the runner's 120 s bound. `PAGECURL_FIXTURE_USE_PAGECURL=1` registers
+`UsePageCurl()` for the whole fixture, so every suite, demo scenes included,
+runs through the PageCurl handler on the GPU.
+
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.
 Video paused before handler attachment must remain paused after native loading,
@@ -268,7 +316,9 @@ dependencies) for `Build` on edge, spread and cone poses at 64 by 64 and 24 by
 frames, `SKVertices` copies and controller drag and settle loops, plus the
 renderer's adaptive mode and `cpu frame` scenarios that render onto an
 `SKNoDrawCanvas` (mesh build, vertex conversion and vertex copy without
-rasterization, the work a GPU backend leaves on the UI thread). It reports
+rasterization, the work a GPU backend leaves on the UI thread), and the
+software backend's `software frame` (turns in motion at half resolution) and
+`software full` scenarios, with grid-cone alternatives. It reports
 median and p95 per operation over 41 samples taken round-robin across
 scenarios, allocated bytes per operation, vertex counts and the host load
 average. On macOS it requests user-interactive QoS so the thread prefers

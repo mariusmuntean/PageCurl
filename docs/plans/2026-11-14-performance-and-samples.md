@@ -360,6 +360,14 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
 - **Accept:** MAUI tests for backend selection and switching; goldens pass on
   the Software path; package-consumer test covers both "with" and "without"
   `UsePageCurl()`; demo can force Software for testing.
+- **Status note (2026-12-05):** implemented in `242f758` (API, handler,
+  software renderer, tests, goldens, benchmarks, package consumers) and
+  `ecd5f9c` (demo switch and overlay, native fixture). Without
+  `UsePageCurl()` nothing changes. Software cones keep wedges: at the
+  half-resolution motion scale they were no slower than the grid. Motion
+  frames upscale by pixel replication because a bilinear upscale cost more
+  than it saved. The 3 s first-paint watchdog and software frame times are
+  not device-verified. See `docs/validation/r4-2026-12/README.md`.
 
 ### R5 — Metal on Apple (opt-in)
 

@@ -21,9 +21,19 @@ The project pins `SkiaSharp.Views.Maui.Controls` 4.150.1. Keep SkiaSharp and
 MAUI on the same .NET major line when upgrading. Package restore success does
 not prove that the native workload, signing, simulator, or device path works.
 
-The control currently uses `SKGLView`. Apple OpenGL deprecation, GPU driver
-differences, large textures, high-DPI mesh cost, and device thermal behavior
-remain platform risks that require measurement.
+By default the control is drawn by SkiaSharp's `SKGLView` handler, whose
+native view is a `GLKView`-based OpenGL ES view on iOS, an `SKMetalView` on
+Mac Catalyst, an OpenGL texture view on Android and an ANGLE swap-chain panel
+on Windows. Apps that also call `UsePageCurl()` get the PageCurl handler,
+which hosts the same GPU view or SkiaSharp's raster `SKCanvasView` (selected by
+`PageTurnView.RenderBackend`) inside a plain container view. With `Auto` it
+switches to the raster view once when the GPU view cannot be created, paints
+without a GPU context, or shows no frame within 3 s of being shown, for example
+on emulators, virtual machines or remote sessions without a usable GPU. Raster
+frames are drawn on the UI thread; turns in motion are drawn at half
+resolution and idle pages at full resolution. Apple OpenGL deprecation, GPU
+driver differences, large textures, high-DPI mesh cost, and device thermal
+behavior remain platform risks that require measurement.
 
 Turns settle on a display-synchronized clock: `CADisplayLink` on iOS and Mac
 Catalyst, `Choreographer` on Android and `CompositionTarget.Rendering` on

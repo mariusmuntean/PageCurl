@@ -93,7 +93,7 @@ slot, all of them when the context changes or is abandoned, and all of them in
 `ReleaseResources` (handler teardown); shaders that may reference a disposed
 copy are dropped with it. Caller images are never disposed or modified; a
 caller's texture-backed image is drawn as is. Raster surfaces (the golden
-tests, the benchmarks, a future software backend) have no `GRContext` and never
+tests, the benchmarks, the software backend) have no `GRContext` and never
 upload. The internal constant `PageCurlRenderer.PreUploadTexturesByDefault`
 (true) and the per-renderer `PreUploadTextures` switch turn the path off for
 comparisons. `PageCurl.Maui` exposes its internals to `PageCurl.Apple.Tests`
@@ -120,6 +120,37 @@ does not burst after a stall. The cap is 60 frames per second, today's rate;
 (false) until device evidence (R2's Gate). Physics are unchanged: each tick
 samples `AnimationTimestampProvider` and passes the elapsed time to
 `PageTurnController.Tick`, as the timer did.
+
+Render backends (plan item R4) are chosen by a handler, not by the view.
+`PageTurnView` remains an `SKGLView`, and an app that only calls
+`UseSkiaSharp()` keeps SkiaSharp's `SKGLViewHandler` exactly as before. The
+optional `UsePageCurl()` builder extension registers the internal
+`PageTurnViewHandler` for `PageTurnView` (and so for the renderers inside
+`PageCurlView` and `PageSpreadView`). Its native view is a plain container
+(`UIView`, `FrameLayout`, `Grid`) that hosts one surface at a time: SkiaSharp's
+own `SKGLView` or `SKCanvasView` handler on an inner element that is not part
+of the MAUI tree, so touch handling and pixel scaling remain SkiaSharp's.
+GPU frames arrive as the view's own `PaintSurface`; raster frames raise the
+same event with a raster surface whose context and render target are null.
+Touches go to the view's touch handler (one gesture and completion path), and
+`InvalidateSurface`, touch, pixel-scaling and render-loop settings follow to
+the hosted surface. The public `PageTurnView.RenderBackend` (`Auto`, `Gpu`,
+`Software`) selects the surface and the read-only, bindable
+`ActiveRenderBackend` reports it. `Auto` hosts the GPU surface and switches
+once per handler connection to the raster canvas when the GPU surface cannot
+be created, paints without a GPU context, or has not painted 3 s after it was
+shown (in a window, not hidden or transparent, with a size); the switch is
+dispatched to the UI thread, never made inside the surface's own draw.
+`Gpu` never falls back. Switching creates the new surface before releasing the
+old one, so a forced backend that cannot be created leaves the current one.
+On the software backend the view draws with `PageSoftwareRenderer`: a
+`PageCurlRenderer` with adaptive meshes (also for pinned corners, which R4
+measured no slower than the grid at the motion scale), no mipmaps and no
+texture uploads. While a turn is in motion it draws at half resolution into an
+owned raster surface and replicates each pixel two by two; idle frames are
+drawn at full resolution. Bilinear upscaling cost more on the CPU than the
+smaller frame saved. The owned surface is released on teardown and when the
+view returns to the GPU; caller images are never disposed.
 
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or
