@@ -41,7 +41,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified) |
 | R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate** |
 | R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166) |
-| D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | todo (independent of G/R) |
+| D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | done 3b2d0b6 |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | todo |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | todo |
@@ -448,6 +448,13 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 - Create scene views lazily so only the visible scene owns a GPU surface.
 - Update the native Apple fixture journeys and `docs/testing.md` accordingly; the
   fixture must keep covering every remaining scene and every backside mode.
+- **Status note (2026-12-06):** done in `39fae94` (Content offers View and
+  Video), `c8c33b7` (Single's "PAGE BACK" Mirror/Color/Page; Benchmark is
+  "04  Benchmark") and `3b2d0b6` (Spread and Content created on first open;
+  a launch owns one GPU surface instead of four; opened scenes keep theirs).
+  Existing checks were retargeted with maintainer approval (listed in each
+  commit and the record); no budget changed and the lazy part met the
+  scene-switch budget. See `docs/validation/d1-2026-12/README.md`.
 
 ### D2 — Honest video sample
 
