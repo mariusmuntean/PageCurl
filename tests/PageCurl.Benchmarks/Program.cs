@@ -143,6 +143,17 @@ internal static class Program
             yield return RenderScenario($"cpu frame {label} cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), mode: mode, noDraw: true);
         }
 
+        // R7: the same CPU-side frame work with shader lighting, which adds
+        // draw calls (sheet shadow layer, highlight, flap edge shadow) for the
+        // same two vertex objects. The GPU work is timed by the native fixture.
+        foreach (var mode in new[] { PageMeshTessellation.Grid, PageMeshTessellation.Adaptive })
+        {
+            var label = mode == PageMeshTessellation.Grid ? "grid" : "adaptive";
+            yield return RenderScenario($"cpu frame lit {label} edge", grid64, false, PageAnchor.Left, new(w, h * 0.6f), new(w * 0.45f, h * 0.5f), mode: mode, noDraw: true, lit: true);
+            yield return RenderScenario($"cpu frame lit {label} spread", grid64, true, PageAnchor.Left, new(w, h * 0.5f), new(-w * 0.2f, h * 0.45f), mode: mode, noDraw: true, lit: true);
+            yield return RenderScenario($"cpu frame lit {label} cone", grid64, false, PageAnchor.TopLeft, new(w, h * 0.8f), new(w * 0.6f, h * 0.6f), mode: mode, noDraw: true, lit: true);
+        }
+
         // R4: the software backend's renderer on a CPU raster surface: adaptive
         // meshes, no mipmaps, and turns in motion drawn at half resolution then
         // scaled up ("software frame"); "software full" draws turns at full
@@ -226,7 +237,8 @@ internal static class Program
         Vector2 pointer,
         bool adaptive = false,
         PageMeshTessellation? mode = null,
-        bool noDraw = false)
+        bool noDraw = false,
+        bool lit = false)
     {
         var options = new PageCurlOptions { MeshColumns = mesh.MeshColumns, MeshRows = mesh.MeshRows, TurnAcrossHinge = spread };
         var renderer = mode is { } tessellation
@@ -236,6 +248,12 @@ internal static class Program
                 adaptive,
                 adaptive && spread ? BuildAdaptiveSpread : null,
                 adaptive && anchor is { } corner && corner.IsCorner() ? BuildAdaptiveCone : null);
+        if (lit)
+        {
+            renderer.LightingQuality = PageLightingQuality.Shader;
+            renderer.ShaderLightingOnRaster = true;
+        }
+
         var canvasWidth = spread ? (int)PageSize.X * 2 : (int)PageSize.X;
         var viewport = new PageViewportRect(new Vector2(spread ? PageSize.X : 0, 0), PageSize);
         var surface = noDraw ? null : SKSurface.Create(new SKImageInfo(canvasWidth, (int)PageSize.Y, SKColorType.Rgba8888, SKAlphaType.Premul));
@@ -254,6 +272,8 @@ internal static class Program
                 ? $"vertices={renderer.AdaptiveMeshBuffer!.FrontVertexCount + renderer.AdaptiveMeshBuffer.BackVertexCount} (adaptive)"
                 : $"vertices={renderer.MeshBuffer.FrontVertexCount + renderer.MeshBuffer.BackVertexCount}";
         if (mode is not null) detail += $" arrays={renderer.SkiaVertexCapacity}";
+        if (lit && !renderer.LastFrameUsedShaderLighting) throw new InvalidOperationException($"{name}: the frame was not lit.");
+        if (lit) detail += " lit";
         return new Scenario(
             name,
             anchor is null ? 40 : noDraw ? 50 : 10,
