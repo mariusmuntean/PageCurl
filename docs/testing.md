@@ -432,7 +432,11 @@ The fixture turns off AVKit frame analysis and Now Playing updates for its
 video players: frame analysis kept mediaanalysisd at 26-32 % during the
 scene-switch timing checks; with it off, mediaanalysisd no longer appears.
 siriactionsd and BackgroundShortcutRunner still run briefly at launch and
-after the video suites. Remaining timing failures on CI should be read
+after the video suites. Spotlight indexing (mds_stores up to 105 % CPU,
+mdsync up to 57 %) overlapped the Metal pre-upload timing window, so the
+mobile job runs `sudo mdutil -a -i off` on the ephemeral hosted runner before
+the native assertions (maintainer-approved; the step never fails the job).
+Remaining timing failures on CI should be read
 against `runner-load.log`. Microsoft also recommends
 [Release builds for profiling](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/profiling?view=net-maui-10.0).
 

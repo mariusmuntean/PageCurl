@@ -72,6 +72,15 @@ jobs:
           if-no-files-found: ignore
       - name: Build native regression fixture
         run: dotnet build tests/PageCurl.Apple.Tests/PageCurl.Apple.Tests.csproj -c Release -f net10.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64
+      - name: Disable Spotlight indexing on the hosted runner
+        # Approved by the maintainer: mds_stores/mdsync indexing overlapped the
+        # Metal pre-upload timing window. Affects only this ephemeral runner.
+        continue-on-error: true
+        shell: bash
+        run: |
+          sudo mdutil -a -i off || true
+          sleep 5
+          mdutil -a -s || true
       - name: Run native regression assertions
         shell: bash
         run: |
