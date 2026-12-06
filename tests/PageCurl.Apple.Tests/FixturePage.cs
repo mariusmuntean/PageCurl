@@ -1,3 +1,4 @@
+using Foundation;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
 using PageCurl.Maui;
@@ -9,6 +10,7 @@ namespace PageCurl.Apple.Tests;
 public sealed class FixturePage : ContentPage
 {
     private readonly Grid _capture = new() { WidthRequest = 100, HeightRequest = 100 };
+    private static NSObject? s_activity;
     private readonly List<string> _results = new();
     private bool _started;
 
@@ -44,6 +46,15 @@ public sealed class FixturePage : ContentPage
         }
         var fixtureTime = System.Diagnostics.Stopwatch.StartNew();
         await Task.Delay(300);
+        _results.Add(await TimerLatenessAsync("default"));
+        // Timing assertions model a foreground app the user is interacting
+        // with. Hosted runners otherwise let macOS nap the fixture: timer
+        // coalescing stretched the 16 ms dispatcher timer to 84-135 ms ticks
+        // on CI (about 17.5 ms locally), and late timers reorder probes.
+        s_activity ??= NSProcessInfo.ProcessInfo.BeginActivity(
+            (NSActivityOptions.UserInitiated & ~NSActivityOptions.IdleSystemSleepDisabled) | NSActivityOptions.LatencyCritical,
+            "PageCurl native timing assertions");
+        _results.Add(await TimerLatenessAsync("latency_critical"));
         try
         {
             foreach (var item in new[]
@@ -102,11 +113,26 @@ public sealed class FixturePage : ContentPage
             await Suite("reader-example", () => ReaderExampleTests.RunAsync(window, _results));
         }
         catch (Exception exception) { _results.Add("FAIL demo " + exception); }
+        _results.Add(await TimerLatenessAsync("end"));
         if (!_results.Any(line => line.StartsWith("FAIL", StringComparison.Ordinal)))
             _results.Add("PASS all native suites");
         File.WriteAllLines(Environment.GetEnvironmentVariable("PAGECURL_TEST_OUTPUT")
             ?? Path.Combine(Path.GetTempPath(), "pagecurl-native-tests.log"), _results);
         Environment.Exit(_results.Any(line => line.StartsWith("FAIL", StringComparison.Ordinal)) ? 1 : 0);
+    }
+
+    // Environment evidence: a 1 ms .NET timer should resume within a few ms.
+    private static async Task<string> TimerLatenessAsync(string mode)
+    {
+        var samples = new double[10];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            await Task.Delay(1);
+            samples[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+        return FormattableString.Invariant(
+            $"FIXTURE_TIMERS mode={mode} task_delay_1ms mean_ms={samples.Average():F1} max_ms={samples.Max():F1} processors={Environment.ProcessorCount}");
     }
 
     // Per-suite wall time, so the hosted runner's bound can be budgeted.
