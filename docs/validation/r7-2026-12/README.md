@@ -4,8 +4,9 @@ Evidence from completed runs on an Apple Silicon Mac (M1 Pro, 10 logical
 CPUs), macOS 27.2.1, .NET SDK 10.0.404 (.NET 10.0.15), Release, Xcode 27.0
 through `DEVELOPER_DIR` for Apple builds. Implementation: `5467166` (library,
 neutral tests, lighting goldens, package consumers), `4e61583` (CPU-side
-benchmark scenarios) and `6882f8e` (demo switch, native fixture). Before:
-`bfd9951`.
+benchmark scenarios) and `6882f8e` (demo switch, native fixture; the native
+suite was trimmed for CI time in `8e6a0d8`, `011848b` and `6a00503`).
+Before: `bfd9951`.
 
 ## Status: implemented, opt-in; shipped default unchanged (device evidence)
 
@@ -133,8 +134,9 @@ renderers interleaved with alternating order:
 | adaptive, edge | 0.81 (0.84) | 1.80 (1.74) | +0.99 (+0.90) |
 | adaptive, pinned corner | 0.62 (0.65) | 1.26 (1.33) | +0.64 (+0.68) |
 
-Two fixture runs on 2026-12-06 (second run in parentheses; the first was
-taken before the suite's final edit, which did not touch the timing code).
+Two fixture runs on 2026-12-06 (second run in parentheses). A third run
+with the final suite gave 5.01/6.29, 4.85/5.73, 0.70/1.54 and 0.58/1.16 ms
+(+0.6 to +1.3 ms).
 The grid rows include the grid's CPU-side mesh work (about 1 ms, the S5
 `cpu frame grid` scenarios); the grid is the shipped default mesh.
 
@@ -259,18 +261,18 @@ scenario and every run.
   pages (pixel outside the page darkened). Drawing the highlight also over
   the flap changes nothing (its shades never reach the band), so it is not a
   useful mutation.
-- Native fixture: new suite `LightingNativeTests` (3 PASS lines; the timing
-  part runs only with `PAGECURL_PERF_R7=1`): Metal frames lit only when asked
-  and matching the CPU reference (above); a `PageTurnView` on SkiaSharp's GPU
-  view (Metal on Mac Catalyst) leaves its active GPU frames unlit with `Auto`
-  and lights them after `LightingQuality = Shader` on the same view; the demo
-  switch. The default run compares the flap and corner turns; with
-  `PAGECURL_PERF_R7=1` it compares all four turns (the figures above) and
-  adds the timings. Suite time: `6882f8e` (two views, four turns) 233 ms here
-  and 1,325 ms on the hosted runner; `8e6a0d8` (one view) 219 ms here and
-  1,010 ms hosted (Metal comparison 761 ms, view 212 ms; native step 111 s of
-  its 120 s); the final version (two turns by default) 144 ms here (84 ms
-  comparison, 44 ms view).
+- Native fixture: new suite `LightingNativeTests`. Default run (2 PASS
+  lines, 61 ms here): a `PageTurnView` on SkiaSharp's GPU view (Metal on Mac
+  Catalyst) leaves its active GPU frames unlit with `Auto` and lights them
+  after `LightingQuality = Shader` on the same view; the demo switch. With
+  `PAGECURL_PERF_R7=1` (3 PASS lines plus `R7_TIMING`, 610 ms here): the
+  offscreen Metal comparison of four turns with the CPU reference (figures
+  above) and the timings. The comparison ran in CI at first (`6882f8e`: four
+  turns, 1,325 ms suite time on the hosted runner; `011848b`: two turns,
+  916 ms, of which 735 ms in the comparison, mostly Metal context and
+  pipeline creation; native step 108 s of its 120 s), so `6a00503` moved it
+  behind the evidence switch. Hosted run of `6a00503`: suite 337 ms (the
+  view check now pays the pipeline creation, 323 ms), native step 87 s.
 - Existing tests, goldens and assertions are unchanged. `GoldenImageTests`
   only exposes its helpers as `internal` for the new group.
 
@@ -290,9 +292,9 @@ scenario and every run.
   the Windows consumer is compiled only on Windows CI).
 - Demo builds: `net10.0-maccatalyst` Debug, `net10.0-ios` Release
   (`iossimulator-arm64`), `net10.0-android` Release — 0 warnings.
-- Native Apple fixture (Release, `tools/run-native-fixture.py`): 149 PASS
-  lines (146 before, per the R6 record, plus 3); with `PAGECURL_PERF_R7=1`
-  the same lines (four compared turns) plus `R7_TIMING`. Every run exited 1 only on the known local
+- Native Apple fixture (Release, `tools/run-native-fixture.py`): 148 PASS
+  lines (146 before, per the R6 record, plus 2); with `PAGECURL_PERF_R7=1`
+  149 plus `R7_TIMING`. Every run exited 1 only on the known local
   `ReaderExampleTests` "Accessibility traversal failed" host failure, which
   runs last. A run with the comparison at 150 by 200 pixels failed its own
   bound (vertex-lit Metal and CPU frames already differed in 200 pixels at
@@ -300,8 +302,11 @@ scenario and every run.
 - `tests/PageCurl.Benchmarks` built DLLs with `--markdown` and `--compare`, as above.
 - `python3 -m unittest discover -s tools/tests -p 'test_*.py'` — 65 tests OK.
 - `bash tools/check-workflow-projects.sh` — OK.
-- Hosted CI: `5467166`, `4e61583`, `6882f8e` and `8e6a0d8` passed (Verify:
-  core, mobile with the native fixture, windows).
+- Hosted CI: `5467166`, `4e61583`, `6882f8e`, `8e6a0d8`, `b762960` and
+  `011848b` passed (Verify: core, mobile with the native fixture, windows).
+  `6a00503` failed once on the known R1 timing flake ("Pre-upload did not
+  reduce the first turn frame: 16.78 vs 13.23 ms") and passed on a rerun of
+  the failed job.
 
 ## Device checks needed (maintainer)
 

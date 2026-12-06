@@ -40,7 +40,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified) |
 | R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified) |
 | R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate** |
-| R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | todo |
+| R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166) |
 | D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | todo (independent of G/R) |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | todo |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | todo |
@@ -418,6 +418,21 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
 - **Accept:** goldens unchanged for the default; a separate golden set for the
   shader on a GPU-capable test surface if available, otherwise native fixture
   screenshots; S6 shows no frame-time regression with lighting on.
+- **Status note (2026-12-06):** implemented in `5467166` (API, SkSL
+  highlight filter, sheet and edge shadows, fallbacks, neutral tests, 62
+  lighting goldens, package consumers), `4e61583` (benchmarks) and
+  `6882f8e` (demo "Lighting effects" switch, native fixture; tuned in
+  `8e6a0d8`, `011848b` and `6a00503`).
+  The option is `PageTurnView.LightingQuality` (`Auto`, `Vertex`, `Shader`)
+  with read-only `ActiveLightingQuality`; `Auto` resolves to `Vertex`
+  through the internal `PageCurlRenderer.AutoLightingQuality`, so shipped
+  rendering is unchanged. The highlight is an SkSL color filter fed by the
+  vertex colors (Skia gives runtime shaders only texture coordinates), so
+  nothing is created per frame. The lighting goldens are CPU raster
+  references, checked against Metal frames in the native fixture. On Metal
+  (M1 Pro, 1170×1560) lighting adds 0.6–1.4 ms of GPU work per frame; no
+  device numbers exist, so the S6 acceptance is open. Counts as done for
+  dependencies. See `docs/validation/r7-2026-12/README.md`.
 
 ---
 

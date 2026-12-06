@@ -358,21 +358,20 @@ SkiaSharp's view on the GPU (not the canvas), record the failure and paint.
 The demo's "Metal drawing" switch must request `Metal` or `OpenGL` explicitly
 on all four scene renderers while the overlay shows and `Auto` once it hides.
 
-Lighting probes (plan item R7, about 0.15 s here and under 1 s on the hosted
-runner) draw an edge turn with a flap and a pinned-corner turn (with
-`PAGECURL_PERF_R7=1` also an earlier edge turn and an early spread) on an
-offscreen Metal context: a
-renderer asked for `Shader` must light the frame (pixels brighter and darker
-than the vertex-lit Metal frame), a default renderer must not, and the lit
-Metal frame may differ from the CPU lighting reference in at most 1% more
-pixels (by more than 8 per channel) than the vertex-lit Metal and CPU frames
-differ. A `PageTurnView` on SkiaSharp's GPU view must leave its active GPU
+Lighting probes (plan item R7, under 0.1 s here) check the shipped paint
+path: a `PageTurnView` on SkiaSharp's GPU view must leave its active GPU
 frames unlit with `Auto` and light them once the same view is set to
-`Shader`. The demo's "Lighting effects"
-switch must request `Shader` on all four scene renderers while the overlay
-shows and `Auto` once it is off or the overlay hides. `PAGECURL_PERF_R7=1`
-adds interleaved timings of lit and vertex-lit 1170 by 1560 Metal frames
-(grid and adaptive, edge and corner), logged as `R7_TIMING`.
+`Shader`, and the demo's "Lighting effects" switch must request `Shader` on
+all four scene renderers while the overlay shows and `Auto` once it is off
+or the overlay hides. `PAGECURL_PERF_R7=1` adds the evidence checks (about
+0.6 s here, most of a second on the hosted runner, hence not in CI): on an
+offscreen Metal context, four turns (edge at two progresses, early spread,
+pinned corner) must light only when asked (pixels brighter and darker than
+the vertex-lit Metal frame), and the lit Metal frame may differ from the CPU
+lighting reference in at most 1% more pixels (by more than 8 per channel)
+than the vertex-lit Metal and CPU frames differ; then interleaved timings of
+lit and vertex-lit 1170 by 1560 Metal frames (grid and adaptive, edge and
+corner), logged as `R7_TIMING`.
 
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.
