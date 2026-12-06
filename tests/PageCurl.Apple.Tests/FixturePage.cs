@@ -1,4 +1,3 @@
-using Foundation;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Graphics;
 using PageCurl.Maui;
@@ -10,7 +9,6 @@ namespace PageCurl.Apple.Tests;
 public sealed class FixturePage : ContentPage
 {
     private readonly Grid _capture = new() { WidthRequest = 100, HeightRequest = 100 };
-    private static NSObject? s_activity;
     private readonly List<string> _results = new();
     private bool _started;
 
@@ -46,15 +44,7 @@ public sealed class FixturePage : ContentPage
         }
         var fixtureTime = System.Diagnostics.Stopwatch.StartNew();
         await Task.Delay(300);
-        _results.Add(await TimerLatenessAsync("default"));
-        // Timing assertions model a foreground app the user is interacting
-        // with. Hosted runners otherwise let macOS nap the fixture: timer
-        // coalescing stretched the 16 ms dispatcher timer to 84-135 ms ticks
-        // on CI (about 17.5 ms locally), and late timers reorder probes.
-        s_activity ??= NSProcessInfo.ProcessInfo.BeginActivity(
-            (NSActivityOptions.UserInitiated & ~NSActivityOptions.IdleSystemSleepDisabled) | NSActivityOptions.LatencyCritical,
-            "PageCurl native timing assertions");
-        _results.Add(await TimerLatenessAsync("latency_critical"));
+        _results.Add(await TimerLatenessAsync("start"));
         try
         {
             foreach (var item in new[]
