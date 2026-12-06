@@ -47,22 +47,7 @@
                         PageTurnCompleted="OnPageTurnCompleted"
                         PageChangeThresholdCrossed="OnThresholdCrossed"
                         SemanticProperties.Description="Single interactive page. Drag any free edge or corner." />
-                    <curl:PageSpreadView
-                        x:Name="SpreadPageView"
-                        IsVisible="False"
-                        PageAspectRatio="0.75"
-                        GutterWidth="2"
-                        PageTurnCompleted="OnPageTurnCompleted"
-                        PageChangeThresholdCrossed="OnThresholdCrossed"
-                        SnapshotFailed="OnSnapshotFailed"
-                        SemanticProperties.Description="Two-page spread. Drag the outer edge of either page." />
-                    <curl:PageCurlView
-                        x:Name="ContentPageView"
-                        IsVisible="False"
-                        PageAspectRatio="0.75"
-                        PageTurnCompleted="OnPageTurnCompleted"
-                        PageChangeThresholdCrossed="OnThresholdCrossed"
-                        SnapshotFailed="OnSnapshotFailed" />
+                    <!-- Spread, Content and Benchmark views are created on first open (plan item D1). -->
                     <Border
                         x:Name="PerformanceOverlay"
                         IsVisible="False"

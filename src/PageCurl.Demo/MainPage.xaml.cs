@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using PageCurl.Core;
+using Microsoft.Maui.Controls.Internals;
 using PageCurl.Demo.Views;
 using PageCurl.Maui;
 
@@ -60,6 +61,11 @@ public partial class MainPage : ContentPage
     private (int Lifecycle, int Scene)? _interactiveRefreshEpoch;
     private Task? _interactiveRefreshTask;
 
+    // The Spread and Content scene views, created on first open so only the
+    // scenes a person opens own a GPU surface (plan item D1).
+    private PageSpreadView? _spreadView;
+    private PageCurlView? _contentView;
+
     // The Benchmark scene's renderer (plan item D3), created on first open
     // so the other scenes keep their surfaces and settings. Its mesh is fixed
     // when a view is created, so a mesh change replaces the view.
@@ -96,11 +102,6 @@ public partial class MainPage : ContentPage
         HapticsSwitch.IsToggled = PageTurnHaptics.IsMobilePlatform;
         _haptics.Enabled = HapticsSwitch.IsToggled;
         SizeChanged += OnPageSizeChanged;
-        SpreadPageView.PropertyChanged += (_, e) =>
-        {
-            if (_scene == ShowcaseScene.Spread && e.PropertyName is nameof(PageSpreadView.CanTurnForward) or nameof(PageSpreadView.CanTurnBackward))
-                UpdateNavigationButtons();
-        };
         _performance.Updated += (_, _) => UpdatePerformanceOverlay();
         EnsureResources();
         SelectScene(ShowcaseScene.Single);
@@ -256,9 +257,11 @@ public partial class MainPage : ContentPage
         _videoPage?.SetActive(scene == ShowcaseScene.Content
             && _contentKind == ShowcaseContentKind.Video);
         SinglePageView.IsVisible = scene == ShowcaseScene.Single;
-        SpreadPageView.IsVisible = scene == ShowcaseScene.Spread;
-        ContentPageView.IsVisible = scene == ShowcaseScene.Content;
+        if (scene == ShowcaseScene.Spread) EnsureSpreadView();
+        if (scene == ShowcaseScene.Content) EnsureContentView();
         if (scene == ShowcaseScene.Benchmark) EnsureBenchmarkView();
+        if (_spreadView is not null) _spreadView.IsVisible = scene == ShowcaseScene.Spread;
+        if (_contentView is not null) _contentView.IsVisible = scene == ShowcaseScene.Content;
         if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
         UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
@@ -320,9 +323,9 @@ public partial class MainPage : ContentPage
         var started = _scene switch
         {
             ShowcaseScene.Single => SinglePageView.TryTurn(direction),
-            ShowcaseScene.Spread when direction == PageTurnDirection.Forward => SpreadPageView.TryTurnForward(),
-            ShowcaseScene.Spread => SpreadPageView.TryTurnBackward(),
-            ShowcaseScene.Content => ContentPageView.TryTurn(direction),
+            ShowcaseScene.Spread when direction == PageTurnDirection.Forward => EnsureSpreadView().TryTurnForward(),
+            ShowcaseScene.Spread => EnsureSpreadView().TryTurnBackward(),
+            ShowcaseScene.Content => EnsureContentView().TryTurn(direction),
             ShowcaseScene.Benchmark => EnsureBenchmarkView().TryTurn(direction),
             _ => false,
         };
@@ -337,8 +340,8 @@ public partial class MainPage : ContentPage
 
     private PageTurnView ActiveRenderer => _scene switch
     {
-        ShowcaseScene.Spread => SpreadPageView.Overlay,
-        ShowcaseScene.Content => ContentPageView.Renderer,
+        ShowcaseScene.Spread => EnsureSpreadView().Overlay,
+        ShowcaseScene.Content => EnsureContentView().Renderer,
         ShowcaseScene.Benchmark => EnsureBenchmarkView(),
         _ => SinglePageView,
     };
@@ -392,9 +395,7 @@ public partial class MainPage : ContentPage
     private void OnSoftwareRenderingToggled(object? sender, ToggledEventArgs e)
     {
         var backend = e.Value ? PageRenderBackend.Software : PageRenderBackend.Auto;
-        SinglePageView.RenderBackend = backend;
-        SpreadPageView.Overlay.RenderBackend = backend;
-        ContentPageView.Renderer.RenderBackend = backend;
+        foreach (var renderer in SceneRenderers()) renderer.RenderBackend = backend;
         _performance.Reset();
     }
 
@@ -413,18 +414,85 @@ public partial class MainPage : ContentPage
     private void OnShaderLightingToggled(object? sender, ToggledEventArgs e)
     {
         var quality = e.Value ? PageLightingQuality.Shader : PageLightingQuality.Auto;
-        SinglePageView.LightingQuality = quality;
-        SpreadPageView.Overlay.LightingQuality = quality;
-        ContentPageView.Renderer.LightingQuality = quality;
+        foreach (var renderer in SceneRenderers()) renderer.LightingQuality = quality;
         _performance.Reset();
     }
 
     private void ApplyGpuApi(PageGpuApi api)
     {
-        SinglePageView.GpuApi = api;
-        SpreadPageView.Overlay.GpuApi = api;
-        ContentPageView.Renderer.GpuApi = api;
+        foreach (var renderer in SceneRenderers()) renderer.GpuApi = api;
         _performance.Reset();
+    }
+
+    // The renderers of the Single, Spread and Content scenes created so far.
+    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView).
+    private IEnumerable<PageTurnView> SceneRenderers()
+    {
+        yield return SinglePageView;
+        if (_spreadView is not null) yield return _spreadView.Overlay;
+        if (_contentView is not null) yield return _contentView.Renderer;
+    }
+
+    private PageSpreadView EnsureSpreadView()
+    {
+        if (_spreadView is not null) return _spreadView;
+        var view = new PageSpreadView
+        {
+            IsVisible = _scene == ShowcaseScene.Spread,
+            PageAspectRatio = SinglePageView.PageAspectRatio > 0 ? SinglePageView.PageAspectRatio : 0.75f,
+            GutterWidth = 2,
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            ReduceMotion = SinglePageView.ReduceMotion,
+        };
+        CopyRendererSettings(view.Overlay);
+        SemanticProperties.SetDescription(view, "Two-page spread. Drag the outer edge of either page.");
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        view.SnapshotFailed += OnSnapshotFailed;
+        view.PropertyChanged += (_, e) =>
+        {
+            if (_scene == ShowcaseScene.Spread && e.PropertyName is nameof(PageSpreadView.CanTurnForward) or nameof(PageSpreadView.CanTurnBackward))
+                UpdateNavigationButtons();
+        };
+        AddSceneView(view, "SpreadPageView");
+        return _spreadView = view;
+    }
+
+    private PageCurlView EnsureContentView()
+    {
+        if (_contentView is not null) return _contentView;
+        var view = new PageCurlView
+        {
+            IsVisible = _scene == ShowcaseScene.Content,
+            PageAspectRatio = SinglePageView.PageAspectRatio,
+            LockedAnchor = SinglePageView.LockedAnchor,
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            ReduceMotion = SinglePageView.ReduceMotion,
+        };
+        CopyRendererSettings(view.Renderer);
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        view.SnapshotFailed += OnSnapshotFailed;
+        AddSceneView(view, "ContentPageView");
+        return _contentView = view;
+    }
+
+    // The overlay's drawing, graphics view and lighting switches set every
+    // scene renderer alike; Single always has the current values.
+    private void CopyRendererSettings(PageTurnView renderer)
+    {
+        renderer.RenderBackend = SinglePageView.RenderBackend;
+        renderer.GpuApi = SinglePageView.GpuApi;
+        renderer.LightingQuality = SinglePageView.LightingQuality;
+    }
+
+    // Below the performance overlay; the view keeps the name it had in XAML.
+    private void AddSceneView(View view, string name)
+    {
+        StageHost.Children.Insert(StageHost.Children.IndexOf(PerformanceOverlay), view);
+        ((INameScope)this).RegisterName(name, view);
     }
 
     // Benchmark scene (plan item D3): each picker applies to its own
@@ -671,8 +739,8 @@ public partial class MainPage : ContentPage
     private bool IsActiveTurnSender(object? sender) => _scene switch
     {
         ShowcaseScene.Single => ReferenceEquals(sender, SinglePageView.Controller) || ReferenceEquals(sender, SinglePageView),
-        ShowcaseScene.Spread => ReferenceEquals(sender, SpreadPageView),
-        ShowcaseScene.Content => ReferenceEquals(sender, ContentPageView),
+        ShowcaseScene.Spread => _spreadView is not null && ReferenceEquals(sender, _spreadView),
+        ShowcaseScene.Content => _contentView is not null && ReferenceEquals(sender, _contentView),
         ShowcaseScene.Benchmark => _benchmarkView is { } performance
             && (ReferenceEquals(sender, performance.Controller) || ReferenceEquals(sender, performance)),
         _ => false,
@@ -687,7 +755,7 @@ public partial class MainPage : ContentPage
 
         var anchor = AnchorValues[AnchorPicker.SelectedIndex];
         SinglePageView.LockedAnchor = anchor;
-        ContentPageView.LockedAnchor = anchor;
+        if (_contentView is not null) _contentView.LockedAnchor = anchor;
         if (_benchmarkView is not null) _benchmarkView.LockedAnchor = anchor;
         AnchorHelpLabel.Text = anchor switch
         {
@@ -703,16 +771,16 @@ public partial class MainPage : ContentPage
         var threshold = (float)e.NewValue;
         ThresholdLabel.Text = threshold.ToString("P0", CultureInfo.CurrentCulture);
         SinglePageView.PageChangeThreshold = threshold;
-        SpreadPageView.PageChangeThreshold = threshold;
-        ContentPageView.PageChangeThreshold = threshold;
+        if (_spreadView is not null) _spreadView.PageChangeThreshold = threshold;
+        if (_contentView is not null) _contentView.PageChangeThreshold = threshold;
         if (_benchmarkView is not null) _benchmarkView.PageChangeThreshold = threshold;
     }
 
     private void OnFlickToggled(object? sender, ToggledEventArgs e)
     {
         SinglePageView.FlickEnabled = e.Value;
-        SpreadPageView.FlickEnabled = e.Value;
-        ContentPageView.FlickEnabled = e.Value;
+        if (_spreadView is not null) _spreadView.FlickEnabled = e.Value;
+        if (_contentView is not null) _contentView.FlickEnabled = e.Value;
         if (_benchmarkView is not null) _benchmarkView.FlickEnabled = e.Value;
     }
 
@@ -725,16 +793,16 @@ public partial class MainPage : ContentPage
 
         var ratio = RatioValues[RatioPicker.SelectedIndex];
         SinglePageView.PageAspectRatio = ratio;
-        ContentPageView.PageAspectRatio = ratio;
+        if (_contentView is not null) _contentView.PageAspectRatio = ratio;
         if (_benchmarkView is not null) _benchmarkView.PageAspectRatio = ratio;
-        SpreadPageView.PageAspectRatio = ratio > 0 ? ratio : 0.75f;
+        if (_spreadView is not null) _spreadView.PageAspectRatio = ratio > 0 ? ratio : 0.75f;
     }
 
     private void OnReduceMotionToggled(object? sender, ToggledEventArgs e)
     {
         SinglePageView.ReduceMotion = e.Value;
-        SpreadPageView.ReduceMotion = e.Value;
-        ContentPageView.ReduceMotion = e.Value;
+        if (_spreadView is not null) _spreadView.ReduceMotion = e.Value;
+        if (_contentView is not null) _contentView.ReduceMotion = e.Value;
         if (_benchmarkView is not null) _benchmarkView.ReduceMotion = e.Value;
     }
 
@@ -794,14 +862,14 @@ public partial class MainPage : ContentPage
     {
         var revision = _lifecycleRevision;
         var sceneRevision = _sceneRevision;
-        if (!CanReportResult()) return;
+        if (!CanReportResult() || _contentView is not { } content) return;
 
         var failed = false;
         void OnCaptureFailed(object? source, PageSnapshotFailedEventArgs args) => failed = true;
-        ContentPageView.SnapshotFailed += OnCaptureFailed;
+        content.SnapshotFailed += OnCaptureFailed;
         try
         {
-            await ContentPageView.RefreshSnapshotAsync();
+            await content.RefreshSnapshotAsync();
             if (CanReportResult() && !failed) StatusLabel.Text = successStatus;
         }
         catch (OperationCanceledException)
@@ -810,7 +878,7 @@ public partial class MainPage : ContentPage
         }
         finally
         {
-            ContentPageView.SnapshotFailed -= OnCaptureFailed;
+            content.SnapshotFailed -= OnCaptureFailed;
         }
 
         bool CanReportResult() => _pageActive && revision == _lifecycleRevision
@@ -938,7 +1006,7 @@ public partial class MainPage : ContentPage
         }
         if (!_pageActive || epoch != (_lifecycleRevision, _sceneRevision)
             || _scene != ShowcaseScene.Content
-            || !ReferenceEquals(ContentPageView.FrontContent, _interactivePage)) return;
+            || !ReferenceEquals(_contentView?.FrontContent, _interactivePage)) return;
         await RefreshContentAsync("Live content updated");
     }
 
@@ -998,30 +1066,33 @@ public partial class MainPage : ContentPage
         if (_spreadContentIndex == left) return;
         _spreadContentIndex = left;
         var right = _spreadNavigation.RightPageIndex;
-        SpreadPageView.LeftContent = CreatePageView(left);
-        SpreadPageView.RightContent = right.HasValue ? CreatePageView(right.Value) : null;
-        SpreadPageView.PreviousLeftContent = _spreadNavigation.CanTurnBackward
+        var spread = EnsureSpreadView();
+        spread.LeftContent = CreatePageView(left);
+        spread.RightContent = right.HasValue ? CreatePageView(right.Value) : null;
+        spread.PreviousLeftContent = _spreadNavigation.CanTurnBackward
             ? CreatePageView(Math.Max(left - 2, 0))
             : null;
         // The sheet's back faces carry the adjacent pages the turn lands on,
         // so each turn reads like flipping one sheet of a physical book.
-        SpreadPageView.PreviousRightContent = _spreadNavigation.CanTurnBackward
+        spread.PreviousRightContent = _spreadNavigation.CanTurnBackward
             ? CreatePageView(Math.Max(left - 1, 0))
             : null;
-        SpreadPageView.NextLeftContent = _spreadNavigation.CanTurnForward
+        spread.NextLeftContent = _spreadNavigation.CanTurnForward
             ? CreatePageView(left + 2)
             : null;
-        SpreadPageView.NextRightContent = _spreadNavigation.CanTurnForward
+        spread.NextRightContent = _spreadNavigation.CanTurnForward
             ? CreatePageViewOrNull(left + 3)
             : null;
     }
 
     private void UpdateContentScene()
     {
+        // Before its first open the scene has no view; opening it applies the kind.
+        if (_contentView is not { } content) return;
         var navigation = _navigation[ShowcaseScene.Content];
-        ContentPageView.FrontContent = _contentKind == ShowcaseContentKind.Video ? _videoPage : _interactivePage;
-        ContentPageView.UnderPageImage = _pageSet!.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
-        ContentPageView.PreviousPageImage = _pageSet.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
+        content.FrontContent = _contentKind == ShowcaseContentKind.Video ? _videoPage : _interactivePage;
+        content.UnderPageImage = _pageSet!.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
+        content.PreviousPageImage = _pageSet.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
     }
 
     private static DemoPageView CreatePageView(int pageIndex)
@@ -1051,10 +1122,10 @@ public partial class MainPage : ContentPage
     private void UpdateNavigationButtons()
     {
         var canBack = _scene == ShowcaseScene.Spread
-            ? _spreadNavigation.CanTurnBackward && SpreadPageView.CanTurnBackward
+            ? _spreadNavigation.CanTurnBackward && _spreadView?.CanTurnBackward == true
             : _navigation[_scene].CanTurnBackward;
         var canForward = _scene == ShowcaseScene.Spread
-            ? _spreadNavigation.CanTurnForward && SpreadPageView.CanTurnForward
+            ? _spreadNavigation.CanTurnForward && _spreadView?.CanTurnForward == true
             : _navigation[_scene].CanTurnForward;
         PreviousButton.IsEnabled = canBack;
         NextButton.IsEnabled = canForward;
@@ -1094,8 +1165,8 @@ public partial class MainPage : ContentPage
     private void CancelAllInteractions()
     {
         SinglePageView.CancelInteraction();
-        ContentPageView.CancelInteraction();
-        SpreadPageView.CancelInteraction();
+        _contentView?.CancelInteraction();
+        _spreadView?.CancelInteraction();
         _benchmarkView?.CancelInteraction();
     }
 
@@ -1106,10 +1177,13 @@ public partial class MainPage : ContentPage
         SinglePageView.UnderPageImage = null;
         SinglePageView.PreviousPageImage = null;
 
-        ContentPageView.FrontContent = null;
-        ContentPageView.BackContent = null;
-        ContentPageView.UnderPageImage = null;
-        ContentPageView.PreviousPageImage = null;
+        if (_contentView is { } content)
+        {
+            content.FrontContent = null;
+            content.BackContent = null;
+            content.UnderPageImage = null;
+            content.PreviousPageImage = null;
+        }
         if (_benchmarkView is not null)
         {
             _benchmarkView.FrontImage = null;
@@ -1117,12 +1191,15 @@ public partial class MainPage : ContentPage
             _benchmarkView.UnderPageImage = null;
             _benchmarkView.PreviousPageImage = null;
         }
-        SpreadPageView.LeftContent = null;
-        SpreadPageView.RightContent = null;
-        SpreadPageView.PreviousLeftContent = null;
-        SpreadPageView.NextRightContent = null;
-        SpreadPageView.PreviousRightContent = null;
-        SpreadPageView.NextLeftContent = null;
+        if (_spreadView is { } spread)
+        {
+            spread.LeftContent = null;
+            spread.RightContent = null;
+            spread.PreviousLeftContent = null;
+            spread.NextRightContent = null;
+            spread.PreviousRightContent = null;
+            spread.NextLeftContent = null;
+        }
     }
 
     private static string FormatAnchor(PageAnchor anchor) => anchor switch

@@ -306,14 +306,22 @@ Leaving the scene must hide its renderer and the overlay.
 `PAGECURL_DEMO_SCENE=Benchmark` must apply the launch variables below to the
 scene's pickers, not to the other scenes.
 
-Scene-trim checks (plan item D1, under 1 s here) choose each Single page back
+Scene-trim checks (plan item D1, under 1 s here) open a fresh demo: it must
+launch with one GPU surface (Single's) and no Spread or Content view; the
+first open of each must create its view within the scene-switch budget
+(handler below 150 ms, next dispatch below 250 ms) and add one GPU surface,
+and re-opening must reuse it. Settings changed before a scene first opens
+(anchor, turn distance, flicks, reduced motion, page shape, CPU drawing,
+graphics view, lighting) must apply to its new view. The checks then choose each Single page back
 (Color, Page, Mirror): the mode, back image (the next page for Page, the front
 otherwise) and selected button must match, a dragged frame must draw on the
 GPU, and a completed turn and its return must keep the mode with the matching
 back image. The page-back options show only in Single; the Content scene
-offers View and Video (its former Image kind duplicated Single). The
-`scene-footprint` suite logs GPU surfaces (Metal and OpenGL views, hidden ones
-included) and physical footprint at launch and after every scene has opened
+offers View and Video (its former Image kind duplicated Single). Checks
+that look up the Spread or Content view open that scene first. With
+`PAGECURL_PERF_D1=1` the `scene-footprint` suite (about 1 s, not in CI)
+logs GPU surfaces (Metal and OpenGL views, hidden ones included) and
+physical footprint at launch and after every scene has opened
 (`SCENE_FOOTPRINT`), and the first open of each scene from Single
 (`FIRST_OPEN`), for reference.
 

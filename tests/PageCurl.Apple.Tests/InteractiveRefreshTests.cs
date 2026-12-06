@@ -15,6 +15,9 @@ internal static class InteractiveRefreshTests
     public static async Task RunAsync(Window window, List<string> results)
     {
         var page = new MainPage();
+        // D1: the Content view is created on first open; open it before the lookup.
+        Click(page, "ContentSceneButton");
+        Click(page, "SingleSceneButton");
         var content = page.FindByName<PageCurlView>("ContentPageView");
         var original = SnapshotterField.GetValue(content);
         var captures = new ObservedSnapshotter();

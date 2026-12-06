@@ -39,7 +39,7 @@ internal static class BenchmarkSceneTests
         var overlay = page.FindByName<Border>("PerformanceOverlay");
         var metrics = page.FindByName<Label>("PerformanceMetricsLabel");
         var counter = page.FindByName<Label>("PageCounterLabel");
-        var renderers = SceneRenderers(page);
+        var renderers = SceneRenderers(page, "Single");
         await WaitUntilAsync(() => single.LastContentViewport.IsValid && page.FindByName<Button>("NextButton").IsEnabled);
         Require(page.BenchmarkPageView is null && stage.Children.Count(child => child is PageTurnView) == 1,
             "The Benchmark scene created its renderer before it was opened.");
@@ -140,7 +140,7 @@ internal static class BenchmarkSceneTests
             Require(view!.Options.Tessellation == PageMeshTessellation.Adaptive && view.RenderBackend == PageRenderBackend.Software
                     && view.GpuApi == PageGpuApi.Metal && view.LightingQuality == PageLightingQuality.Shader,
                 $"The launch variables requested {view.Options.Tessellation}, {view.RenderBackend}, {view.GpuApi}, {view.LightingQuality}.");
-            var renderers = SceneRenderers(page);
+            var renderers = SceneRenderers(page, "Benchmark");
             Require(!page.FindByName<Switch>("PerformanceSwitch").IsToggled
                     && Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
                 $"The launch variables changed the other scenes: {Settings(renderers)}.");
@@ -152,7 +152,15 @@ internal static class BenchmarkSceneTests
         }
     }
 
-    private static PageTurnView[] SceneRenderers(MainPage page) => new[]
+    // D1: scene views are created on first open; open them before the
+    // lookups, then return to the current scene.
+    private static PageTurnView[] SceneRenderers(MainPage page, string current)
+    {
+        foreach (var scene in new[] { "Spread", "Content", current }) Click(page, scene + "SceneButton");
+        return Renderers(page);
+    }
+
+    private static PageTurnView[] Renderers(MainPage page) => new[]
     {
         page.FindByName<PageTurnView>("SinglePageView"),
         page.FindByName<PageSpreadView>("SpreadPageView").Overlay,

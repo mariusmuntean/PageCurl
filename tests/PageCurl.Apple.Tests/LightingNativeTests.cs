@@ -60,6 +60,8 @@ internal static class LightingNativeTests
         var overlay = page.FindByName<Microsoft.Maui.Controls.Switch>("PerformanceSwitch");
         var lighting = page.FindByName<Microsoft.Maui.Controls.Switch>("ShaderLightingSwitch");
         var option = page.FindByName<Grid>("ShaderLightingOption");
+        // D1: scene views are created on first open; open them before the lookups.
+        foreach (var scene in new[] { "Spread", "Content", "Single" }) Click(page, scene + "SceneButton");
         var renderers = new[]
         {
             page.FindByName<PageTurnView>("SinglePageView"),

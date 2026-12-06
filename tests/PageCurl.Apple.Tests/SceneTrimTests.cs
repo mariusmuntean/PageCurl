@@ -9,8 +9,10 @@ using static PageCurl.Apple.Tests.NativeTestSupport;
 
 namespace PageCurl.Apple.Tests;
 
-// Plan item D1: Single carries the former Backside scene's page-back choices.
-// Every backside mode is chosen, drawn on the GPU during a drag and kept
+// Plan item D1: the Spread and Content views are created on first open, within
+// the scene-switch budget and with the current settings, so a launch owns one
+// GPU surface. Single carries the former Backside scene's page-back choices:
+// every backside mode is chosen, drawn on the GPU during a drag and kept
 // through a completed turn.
 internal static class SceneTrimTests
 {
@@ -22,12 +24,90 @@ internal static class SceneTrimTests
         window.Page = page;
         try
         {
+            await Scene_views_are_created_on_first_open(page, results);
             await Single_offers_every_backside_mode(page, results);
         }
         finally
         {
             window.Page = new ContentPage();
         }
+
+        Scenes_opened_later_take_the_current_settings(results);
+    }
+
+    private static async Task Scene_views_are_created_on_first_open(MainPage page, List<string> results)
+    {
+        var single = page.FindByName<PageTurnView>("SinglePageView");
+        var stage = page.FindByName<Grid>("StageHost");
+        await WaitUntilAsync(() => single.LastContentViewport.IsValid && page.FindByName<Button>("NextButton").IsEnabled);
+        Require(page.FindByName<View>("SpreadPageView") is null && page.FindByName<View>("ContentPageView") is null
+                && stage.Children.Count(child => child is PageTurnView or PageSpreadView or PageCurlView) == 1,
+            "The demo created a scene view before its scene was opened.");
+        Require(SceneFootprintTests.GpuSurfaces(page) == 1,
+            $"The demo launched with {SceneFootprintTests.GpuSurfaces(page)} GPU surfaces.");
+
+        var timings = new List<string>();
+        var surfaces = 1;
+        foreach (var scene in new[] { "Spread", "Content" })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Click(page, scene + "SceneButton");
+            var handler = watch.Elapsed.TotalMilliseconds;
+            // The first UI dispatch at least 1 ms after the handler returned.
+            do await Task.Yield();
+            while (watch.Elapsed.TotalMilliseconds < handler + 1);
+            var dispatch = watch.Elapsed.TotalMilliseconds;
+            Require(handler < 150 && dispatch < 250,
+                $"First open of {scene} exceeded the scene-switch budget: handler={handler:F1} dispatch={dispatch:F1}.");
+            var view = page.FindByName<View>(scene + "PageView");
+            Require(view is not null && view.IsVisible && ReferenceEquals(view.Parent, stage),
+                $"Opening {scene} did not create and show its view.");
+            surfaces++;
+            await WaitUntilAsync(() => SceneFootprintTests.GpuSurfaces(page) == surfaces && page.FindByName<Button>("NextButton").IsEnabled);
+            timings.Add(FormattableString.Invariant($"{scene} handler {handler:F1} ms, dispatch {dispatch:F1} ms"));
+        }
+
+        Click(page, "SingleSceneButton");
+        Click(page, "SpreadSceneButton");
+        Require(ReferenceEquals(page.FindByName<View>("SpreadPageView").Parent, stage)
+                && stage.Children.Count(child => child is PageSpreadView) == 1 && SceneFootprintTests.GpuSurfaces(page) == 3,
+            "Re-opening Spread created another view.");
+        Click(page, "SingleSceneButton");
+        results.Add($"PASS D1 the demo launches with one GPU surface; Spread and Content create their views on first open within the scene-switch budget ({string.Join("; ", timings)})");
+    }
+
+    // Settings changed before a scene first opens apply to its new view.
+    private static void Scenes_opened_later_take_the_current_settings(List<string> results)
+    {
+        var page = new MainPage();
+        page.FindByName<Picker>("AnchorPicker").SelectedIndex = 1;
+        page.FindByName<Slider>("ThresholdSlider").Value = 0.3;
+        page.FindByName<Switch>("FlickSwitch").IsToggled = false;
+        page.FindByName<Switch>("ReduceMotionSwitch").IsToggled = true;
+        page.FindByName<Picker>("RatioPicker").SelectedIndex = 3;
+        page.FindByName<Switch>("PerformanceSwitch").IsToggled = true;
+        page.FindByName<Switch>("SoftwareRenderingSwitch").IsToggled = true;
+        page.FindByName<Switch>("MetalRenderingSwitch").IsToggled = true;
+        page.FindByName<Switch>("ShaderLightingSwitch").IsToggled = true;
+        Click(page, "SpreadSceneButton");
+        var spread = page.FindByName<PageSpreadView>("SpreadPageView");
+        Require(Math.Abs(spread.PageChangeThreshold - 0.3f) < 1e-4 && !spread.FlickEnabled && spread.ReduceMotion
+                && spread.PageAspectRatio == 1f && spread.GutterWidth == 2,
+            $"Spread opened with threshold {spread.PageChangeThreshold}, flicks {spread.FlickEnabled}, reduced motion {spread.ReduceMotion}, ratio {spread.PageAspectRatio}.");
+        Require(Describe(spread.Overlay) == "Software/Metal/Shader", $"Spread opened with {Describe(spread.Overlay)}.");
+        Click(page, "ContentSceneButton");
+        var content = page.FindByName<PageCurlView>("ContentPageView");
+        Require(content.LockedAnchor == PageAnchor.Top && Math.Abs(content.PageChangeThreshold - 0.3f) < 1e-4 && !content.FlickEnabled
+                && content.ReduceMotion && content.PageAspectRatio == 1f && content.FrontContent is PageCurl.Demo.Views.InteractivePageView,
+            $"Content opened with anchor {content.LockedAnchor}, threshold {content.PageChangeThreshold}, ratio {content.PageAspectRatio}, content {content.FrontContent?.GetType().Name}.");
+        Require(Describe(content.Renderer) == "Software/Metal/Shader",
+            $"Content opened with {Describe(content.Renderer)}.");
+        page.FindByName<Switch>("PerformanceSwitch").IsToggled = false;
+        Require(Describe(spread.Overlay) == "Auto/Auto/Auto" && Describe(content.Renderer) == "Auto/Auto/Auto",
+            "Hiding the overlay did not return the scenes opened later to Auto.");
+        results.Add("PASS D1 scenes opened after a settings change take the anchor, turn distance, flicks, motion, page shape, drawing, graphics view and lighting");
+
+        static string Describe(PageTurnView renderer) => $"{renderer.RenderBackend}/{renderer.GpuApi}/{renderer.LightingQuality}";
     }
 
     private static async Task Single_offers_every_backside_mode(MainPage page, List<string> results)

@@ -25,6 +25,10 @@ internal static class DemoRegressionTests
             Require(pages.Pages.Count == 8 && pages.Pages[6].Width == 1800, "Generated pages changed.");
         }
         var page = new MainPage();
+        // D1: scene views are created on first open; open them before the lookups.
+        SelectScene(page, "Spread");
+        SelectScene(page, "Content");
+        SelectScene(page, "Single");
         var captureTimings = new TimedSnapshotter();
         typeof(PageSpreadView).GetField("_snapshotter", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(page.FindByName<PageSpreadView>("SpreadPageView"), captureTimings);

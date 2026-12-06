@@ -19,7 +19,6 @@ internal static class PerformanceOverlayTests
         window.Height = 1000;
         window.Page = page;
         var single = page.FindByName<PageTurnView>("SinglePageView");
-        var spread = page.FindByName<PageSpreadView>("SpreadPageView");
         var overlay = page.FindByName<Border>("PerformanceOverlay");
         var toggle = page.FindByName<Switch>("PerformanceSwitch");
         var run = page.FindByName<Button>("ScriptedTurnsButton");
@@ -44,6 +43,8 @@ internal static class PerformanceOverlayTests
             "The overlay does not label adaptive meshes.");
         results.Add("PASS performance overlay reports the active mesh (grid by default)");
         Click(page, "SpreadSceneButton");
+        // D1: the Spread view is created on first open; look it up after opening.
+        var spread = page.FindByName<PageSpreadView>("SpreadPageView");
         Require(!single.PerformanceDiagnosticsEnabled && spread.Overlay.PerformanceDiagnosticsEnabled,
             "The overlay did not follow the visible scene.");
         Click(page, "SingleSceneButton");

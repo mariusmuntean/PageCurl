@@ -16,6 +16,10 @@ internal static class SceneSwitchTimingTests
     public static async Task RunAsync(Window window, List<string> results)
     {
         var page = new MainPage();
+        // D1: scene views are created on first open; open them before the lookups.
+        Click(page, "SpreadSceneButton");
+        Click(page, "ContentSceneButton");
+        Click(page, "SingleSceneButton");
         var captures = new ObservedSnapshotter();
         var spread = page.FindByName<PageSpreadView>("SpreadPageView");
         var content = page.FindByName<PageCurlView>("ContentPageView");

@@ -113,6 +113,8 @@ internal static class MetalDefaultNativeTests
         var page = new MainPage();
         var overlay = page.FindByName<Switch>("PerformanceSwitch");
         var metal = page.FindByName<Switch>("MetalRenderingSwitch");
+        // D1: scene views are created on first open; open them before the lookups.
+        foreach (var scene in new[] { "Spread", "Content", "Single" }) Click(page, scene + "SceneButton");
         var renderers = new[]
         {
             page.FindByName<PageTurnView>("SinglePageView"),
