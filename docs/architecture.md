@@ -99,6 +99,21 @@ upload. The internal constant `PageCurlRenderer.PreUploadTexturesByDefault`
 comparisons. `PageCurl.Maui` exposes its internals to `PageCurl.Apple.Tests`
 so the native fixture can check copies on real GL and Metal contexts.
 
+Shader lighting (plan item R7) lives in `PageLightingEffects`, owned by one
+renderer: the compiled SkSL color filter, the drop-shadow-only image filters
+and four paints. The renderer compiles it when `LightingQuality` resolves to
+`Shader` (at the request, or on the first lit frame after `ReleaseResources`)
+and disposes it in `ReleaseResources`; the shadow filters are rebuilt only
+when the shorter page side changes. Nothing is created per frame: per-frame
+data reaches SkSL through the vertex colors the renderer fills anyway (Skia
+gives a runtime shader only the texture coordinates of a mesh, so the effect
+is a color filter), and a lit frame creates the same two `SKVertices` as a
+vertex-lit frame. A frame is lit only when it has a GPU context, the request
+resolves to `Shader` and the effect compiled; a compile failure is recorded
+(`LightingFailure`) and the renderer shades per vertex from then on. The
+software backend's renderer is never asked for lighting. The lighting works
+with or without `UsePageCurl()`, on any GPU view.
+
 Settling is driven by an internal frame clock (`IFrameClock`, plan item R2)
 that runs only between the start of a settle and its end, cancellation or
 handler teardown; an idle view runs no loop. `FrameClock.CreateDefault` picks

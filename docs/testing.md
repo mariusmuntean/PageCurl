@@ -153,6 +153,24 @@ throws under a forced `Gpu` and keeps the current surface; a forced `Gpu`
 frame failure records itself without throwing. An explicit Metal request
 keeps R5's behavior, and the failover lasts for one handler connection.
 
+Lighting checks (plan item R7) pin the shipped default (`Auto` resolves to
+`Vertex`; no effect is compiled), validate `LightingQuality` through
+`PageTurnView`, `PageCurlView.Renderer` and `PageSpreadView.Overlay`, and
+require byte-identical frames for `Auto`, `Vertex`, and `Shader` on a raster
+canvas against a default renderer for all 31 golden poses, grid and adaptive.
+Raster, texture-context and software-backend frames never light; an internal
+seam (`ShaderLightingOnRaster`) draws the lit path on a CPU canvas as the
+reference. Invalid SkSL records a failure, reports `Vertex` and draws exactly
+the vertex frame, also after release. Against vertex shading, lit frames of
+33 poses (the 29 turning golden poses plus two early spreads), grid and
+adaptive, must leave the flap unchanged, brighten only the front page,
+darken only outside the flap, change nothing outside a single page, and show
+a highlight and an under-page shadow for edge, spread and cone turns and a
+front-page edge shadow for edge turns. Shadow filters survive repeated frames
+and are rebuilt for a new page size, lit frames allocate no more than two
+vertex wrappers, and release disposes the lighting objects and keeps caller
+images.
+
 Allocation checks in the MAUI runner measure inside `AllocationWindow`: a
 blocking collection first, then a no-GC region, because
 `GC.GetAllocatedBytesForCurrentThread` can jump by up to about 8 KB across
@@ -226,7 +244,15 @@ pinned-corner cases with cone wedges the same way. A fifth pass renders all
 renders all 31 cases through the software backend's renderer (adaptive
 meshes, no mipmaps, no texture uploads) at full resolution against the same
 references; its reduced-resolution motion frames are compared with these
-frames in the render backend checks. On the CPU raster path a
+frames in the render backend checks. Shader lighting has its own references
+in `tests/PageCurl.Maui.Tests/GoldenLighting/`: the 33 lit poses drawn on a
+CPU raster canvas through the renderer's reference seam, one reference per
+pose for the grid and one for adaptive meshes (`*.adaptive.png`), with the
+same tolerance and silhouette band. They are justified by the region checks
+above and by the native fixture, which draws the same kind of frames on
+Metal and compares them with this CPU path. Regenerate them only with
+`bash tools/regenerate-lighting-goldens.sh`, which never touches `Golden/`.
+On the CPU raster path a
 `SolidColor` backside renders black because vertex colors modulate the black
 paint when no shader is set; the references record this current behavior.
 
@@ -331,6 +357,20 @@ which must paint; a handler whose Metal surface cannot be created must host
 SkiaSharp's view on the GPU (not the canvas), record the failure and paint.
 The demo's "Metal drawing" switch must request `Metal` or `OpenGL` explicitly
 on all four scene renderers while the overlay shows and `Auto` once it hides.
+
+Lighting probes (plan item R7, about 0.2 s) draw four turns (edge at two
+progresses, early spread, pinned corner) on an offscreen Metal context: a
+renderer asked for `Shader` must light the frame (pixels brighter and darker
+than the vertex-lit Metal frame), a default renderer must not, and the lit
+Metal frame may differ from the CPU lighting reference in at most 1% more
+pixels (by more than 8 per channel) than the vertex-lit Metal and CPU frames
+differ. A `PageTurnView` on SkiaSharp's GPU view must leave its active GPU
+frames unlit with `Auto` and light them once the same view is set to
+`Shader`. The demo's "Lighting effects"
+switch must request `Shader` on all four scene renderers while the overlay
+shows and `Auto` once it is off or the overlay hides. `PAGECURL_PERF_R7=1`
+adds interleaved timings of lit and vertex-lit 1170 by 1560 Metal frames
+(grid and adaptive, edge and corner), logged as `R7_TIMING`.
 
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.

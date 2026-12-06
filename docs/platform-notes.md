@@ -57,6 +57,12 @@ on iOS), set `GpuApi = PageGpuApi.OpenGL` on each `PageTurnView`, on
 still applies. A view with `GpuApi = Metal` never falls back to GL: a Metal
 failure goes to the CPU (`RenderBackend = Auto`) or throws (`Gpu`).
 
+`PageTurnView.LightingQuality = Shader` (plan item R7) adds a GPU lighting
+effect on every GPU view: SkiaSharp's GL view, the Metal view and the Windows
+ANGLE view, with or without `UsePageCurl()`. It is not drawn by the CPU
+backend. Only Mac Catalyst (Metal) has run it; its cost on phones, Android
+GPUs and Windows is not measured, so `Auto` keeps per-vertex shading.
+
 Turns settle on a display-synchronized clock: `CADisplayLink` on iOS and Mac
 Catalyst, `Choreographer` on Android and `CompositionTarget.Rendering` on
 Windows, created per turn and released when the turn settles or the handler

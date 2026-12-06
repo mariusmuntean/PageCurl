@@ -112,6 +112,26 @@ Per-vertex shade provides restrained curvature light. Physically complete
 self-shadowing, perspective, collision, and multi-sheet contact are outside the
 current renderer. Add them only after representative device profiling.
 
+`PageTurnView.LightingQuality = Shader` (plan item R7, opt-in) keeps that
+shade and adds three effects on GPU frames. A specular band along the bend is
+an SkSL color filter evaluated per pixel: the front mesh is drawn a second
+time with its vertex colors, whose red channel carries the interpolated shade,
+and the filter adds white where the shade marks the bend (0.905 to 0.995,
+peak 0.95: about a quarter turn into a cylinder curl, the steepest part of a
+spread's gentle bend, along a cone's bent generators). A shadow of the turning
+sheet (its front and flap silhouettes blurred twice, wide and faint plus
+narrow and darker) is drawn before the sheet, so only the uncovered page
+underneath keeps it; a single page clips it to the page, a spread sheet may
+shadow the facing page. A narrow edge shadow of the flap is drawn after the
+front page, so it falls along the flap's edges on the page it lies on. The
+flap's underside and flat paper are drawn exactly as with vertex shading.
+Because the highlight reads the interpolated shade, grid and adaptive meshes
+place it slightly differently. `Auto` resolves to `Vertex` until device
+evidence changes the default (internal `PageCurlRenderer.AutoLightingQuality`).
+The software backend and raster canvases always shade per vertex, and so does
+a renderer whose effect fails to compile (`ActiveLightingQuality` reports
+`Vertex`).
+
 
 For spreads, the bend relaxes at each endpoint and a rigid hinge rotation
 places the fully turned sheet flat on the opposite page.
