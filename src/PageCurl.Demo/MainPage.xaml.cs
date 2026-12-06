@@ -98,6 +98,17 @@ public partial class MainPage : ContentPage
     private PageTurnView? _calendarView;
     private CalendarPageImages? _calendarImages;
 
+    // The Magazine scene (plan item D6): a spread whose pictures run across
+    // both pages; each page shows one half of its spread's picture, so the
+    // turning sheet carries the next picture's left half on its back.
+    // Created on first open; its page shape is fixed, so the Page shape
+    // option does not apply. The demo owns the pictures (drawn when first
+    // shown) and disposes them when the page goes away.
+    private readonly PageSpreadNavigationState _magazineNavigation = new(MagazineCopy.PageCount);
+    private PageSpreadView? _magazineView;
+    private LazyImageSet? _magazineImages;
+    private int? _magazineContentIndex;
+
     public MainPage()
     {
         InitializeComponent();
@@ -224,6 +235,7 @@ public partial class MainPage : ContentPage
         CancelAllInteractions();
         ClearAllContent();
         _spreadContentIndex = null;
+        _magazineContentIndex = null;
         if (_interactivePage is not null) _interactivePage.ContentChanged -= OnInteractiveContentChanged;
         _interactivePage = null;
         _videoPage?.Dispose();
@@ -234,6 +246,8 @@ public partial class MainPage : ContentPage
         _peelImages = null;
         _calendarImages?.Dispose();
         _calendarImages = null;
+        _magazineImages?.Dispose();
+        _magazineImages = null;
         base.OnDisappearing();
     }
 
@@ -291,18 +305,20 @@ public partial class MainPage : ContentPage
         if (scene == ShowcaseScene.Benchmark) EnsureBenchmarkView();
         if (scene == ShowcaseScene.Peel) EnsurePeelView();
         if (scene == ShowcaseScene.Calendar) EnsureCalendarView();
+        if (scene == ShowcaseScene.Magazine) EnsureMagazineView();
         if (_spreadView is not null) _spreadView.IsVisible = scene == ShowcaseScene.Spread;
         if (_contentView is not null) _contentView.IsVisible = scene == ShowcaseScene.Content;
         if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
         if (_peelView is not null) _peelView.IsVisible = scene == ShowcaseScene.Peel;
         if (_calendarView is not null) _calendarView.IsVisible = scene == ShowcaseScene.Calendar;
+        if (_magazineView is not null) _magazineView.IsVisible = scene == ShowcaseScene.Magazine;
         UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
         BacksideOptions.IsVisible = scene == ShowcaseScene.Single;
         BenchmarkOptions.IsVisible = scene == ShowcaseScene.Benchmark;
         PerformanceSwitchGroup.IsVisible = scene != ShowcaseScene.Benchmark;
-        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel or ShowcaseScene.Calendar);
-        RatioOptions.IsVisible = scene is not (ShowcaseScene.Peel or ShowcaseScene.Calendar);
+        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel or ShowcaseScene.Calendar or ShowcaseScene.Magazine);
+        RatioOptions.IsVisible = scene is not (ShowcaseScene.Peel or ShowcaseScene.Calendar or ShowcaseScene.Magazine);
         SceneTitleLabel.Text = scene switch
         {
             ShowcaseScene.Single => "One page",
@@ -311,6 +327,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Benchmark => "Benchmark",
             ShowcaseScene.Peel => "Peel to reveal",
             ShowcaseScene.Calendar => "Calendar flip",
+            ShowcaseScene.Magazine => "Magazine spread",
             _ => "Page curl",
         };
         OptionsTitleLabel.Text = scene switch
@@ -320,6 +337,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Benchmark => "Benchmark options",
             ShowcaseScene.Peel => "Note options",
             ShowcaseScene.Calendar => "Calendar options",
+            ShowcaseScene.Magazine => "Magazine options",
             _ => "Page options",
         };
         PageHintLabel.Text = scene switch
@@ -329,6 +347,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Benchmark => "Turn pages and watch the frame times.",
             ShowcaseScene.Peel => "Peel the note from its lower-right corner.",
             ShowcaseScene.Calendar => "Lift the bottom edge up over the top.",
+            ShowcaseScene.Magazine => "Drag the outer edge of either page.",
             _ => "Drag from any free edge or corner.",
         };
         DetailLabel.Text = scene switch
@@ -338,6 +357,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Benchmark => "Choose the mesh, drawing and lighting in Options, then turn 20 pages.",
             ShowcaseScene.Peel => "Its top-left corner stays stuck. Peel past halfway, or use Next, to see the answer.",
             ShowcaseScene.Calendar => "The top edge stays bound. Lift from the right half for the next month, or the left half for the previous one.",
+            ShowcaseScene.Magazine => "Each picture runs across the fold. The turning page carries half of the next one.",
             _ => "The page follows the pointer without stretching.",
         };
 
@@ -357,6 +377,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Benchmark => MobileBenchmarkSceneButton,
         ShowcaseScene.Peel => MobilePeelSceneButton,
         ShowcaseScene.Calendar => MobileCalendarSceneButton,
+        ShowcaseScene.Magazine => MobileMagazineSceneButton,
         _ => MobileSingleSceneButton,
     };
 
@@ -408,6 +429,8 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Benchmark => EnsureBenchmarkView().TryTurn(direction),
             ShowcaseScene.Peel => EnsurePeelView().TryTurn(direction),
             ShowcaseScene.Calendar => EnsureCalendarView().TryTurn(direction),
+            ShowcaseScene.Magazine when direction == PageTurnDirection.Forward => EnsureMagazineView().TryTurnForward(),
+            ShowcaseScene.Magazine => EnsureMagazineView().TryTurnBackward(),
             _ => false,
         };
         if (!started)
@@ -426,6 +449,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Benchmark => EnsureBenchmarkView(),
         ShowcaseScene.Peel => EnsurePeelView(),
         ShowcaseScene.Calendar => EnsureCalendarView(),
+        ShowcaseScene.Magazine => EnsureMagazineView().Overlay,
         _ => SinglePageView,
     };
 
@@ -507,8 +531,8 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
-    // The renderers of the Single, Spread, Content, Peel and Calendar scenes created so far.
-    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView, EnsureCalendarView).
+    // The renderers of the Single, Spread, Content, Peel, Calendar and Magazine scenes created so far.
+    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView, EnsureCalendarView, EnsureMagazineView).
     private IEnumerable<PageTurnView> SceneRenderers()
     {
         yield return SinglePageView;
@@ -516,6 +540,7 @@ public partial class MainPage : ContentPage
         if (_contentView is not null) yield return _contentView.Renderer;
         if (_peelView is not null) yield return _peelView;
         if (_calendarView is not null) yield return _calendarView;
+        if (_magazineView is not null) yield return _magazineView.Overlay;
     }
 
     private PageSpreadView EnsureSpreadView()
@@ -644,6 +669,33 @@ public partial class MainPage : ContentPage
         AddSceneView(view, "CalendarPageView");
         _calendarView = view;
         return view;
+    }
+
+    private PageSpreadView EnsureMagazineView()
+    {
+        if (_magazineView is not null) return _magazineView;
+        var view = new PageSpreadView
+        {
+            IsVisible = _scene == ShowcaseScene.Magazine,
+            PageAspectRatio = MagazineSpreadImages.PageAspectRatio,
+            // A thin fold line; the pictures run straight across it.
+            GutterWidth = 1,
+            GutterColor = Color.FromArgb("#40000000"),
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            ReduceMotion = SinglePageView.ReduceMotion,
+        };
+        CopyRendererSettings(view.Overlay);
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        view.SnapshotFailed += OnSnapshotFailed;
+        view.PropertyChanged += (_, e) =>
+        {
+            if (_scene == ShowcaseScene.Magazine && e.PropertyName is nameof(PageSpreadView.CanTurnForward) or nameof(PageSpreadView.CanTurnBackward))
+                UpdateNavigationButtons();
+        };
+        AddSceneView(view, "MagazinePageView");
+        return _magazineView = view;
     }
 
     // Below the performance overlay; the view keeps the name it had in XAML.
@@ -865,9 +917,24 @@ public partial class MainPage : ContentPage
             && ReferenceEquals(target, ActiveRenderer);
     }
 
-    private bool AtBoundary(PageTurnDirection direction) => _scene == ShowcaseScene.Spread
-        ? direction == PageTurnDirection.Forward ? !_spreadNavigation.CanTurnForward : !_spreadNavigation.CanTurnBackward
+    private bool AtBoundary(PageTurnDirection direction) => SpreadNavigation is { } spread
+        ? direction == PageTurnDirection.Forward ? !spread.CanTurnForward : !spread.CanTurnBackward
         : direction == PageTurnDirection.Forward ? !_navigation[_scene].CanTurnForward : !_navigation[_scene].CanTurnBackward;
+
+    // The two-page scenes keep spread navigation; the others one page each.
+    private PageSpreadNavigationState? SpreadNavigation => _scene switch
+    {
+        ShowcaseScene.Spread => _spreadNavigation,
+        ShowcaseScene.Magazine => _magazineNavigation,
+        _ => null,
+    };
+
+    private PageSpreadView? ActiveSpreadView => _scene switch
+    {
+        ShowcaseScene.Spread => _spreadView,
+        ShowcaseScene.Magazine => _magazineView,
+        _ => null,
+    };
 
     private void OnPageTurnCompleted(object? sender, PageTurnCompletedEventArgs args)
     {
@@ -880,8 +947,8 @@ public partial class MainPage : ContentPage
             return;
         }
 
-        var committed = _scene == ShowcaseScene.Spread
-            ? _spreadNavigation.TryCommit(args.Direction)
+        var committed = SpreadNavigation is { } spread
+            ? spread.TryCommit(args.Direction)
             : _navigation[_scene].TryCommit(args.Direction);
         StatusLabel.Text = committed ? "Turn complete" : "Boundary reached";
         UpdateActiveSceneContent();
@@ -905,6 +972,7 @@ public partial class MainPage : ContentPage
             && (ReferenceEquals(sender, peel.Controller) || ReferenceEquals(sender, peel)),
         ShowcaseScene.Calendar => _calendarView is { } calendar
             && (ReferenceEquals(sender, calendar.Controller) || ReferenceEquals(sender, calendar)),
+        ShowcaseScene.Magazine => _magazineView is not null && ReferenceEquals(sender, _magazineView),
         _ => false,
     };
 
@@ -938,6 +1006,7 @@ public partial class MainPage : ContentPage
         if (_benchmarkView is not null) _benchmarkView.PageChangeThreshold = threshold;
         if (_peelView is not null) _peelView.PageChangeThreshold = threshold;
         if (_calendarView is not null) _calendarView.PageChangeThreshold = threshold;
+        if (_magazineView is not null) _magazineView.PageChangeThreshold = threshold;
     }
 
     private void OnFlickToggled(object? sender, ToggledEventArgs e)
@@ -948,6 +1017,7 @@ public partial class MainPage : ContentPage
         if (_benchmarkView is not null) _benchmarkView.FlickEnabled = e.Value;
         if (_peelView is not null) _peelView.FlickEnabled = e.Value;
         if (_calendarView is not null) _calendarView.FlickEnabled = e.Value;
+        if (_magazineView is not null) _magazineView.FlickEnabled = e.Value;
     }
 
     private void OnRatioChanged(object? sender, EventArgs e)
@@ -972,6 +1042,7 @@ public partial class MainPage : ContentPage
         if (_benchmarkView is not null) _benchmarkView.ReduceMotion = e.Value;
         if (_peelView is not null) _peelView.ReduceMotion = e.Value;
         if (_calendarView is not null) _calendarView.ReduceMotion = e.Value;
+        if (_magazineView is not null) _magazineView.ReduceMotion = e.Value;
     }
 
     private void OnHapticsToggled(object? sender, ToggledEventArgs e)
@@ -1207,6 +1278,9 @@ public partial class MainPage : ContentPage
             case ShowcaseScene.Calendar:
                 SetCalendarPage();
                 break;
+            case ShowcaseScene.Magazine:
+                UpdateMagazineScene();
+                break;
         }
 
         UpdateCounter();
@@ -1287,6 +1361,25 @@ public partial class MainPage : ContentPage
             : null;
     }
 
+    // Page p shows half p % 2 of picture p / 2; the sheet's back faces carry
+    // the adjacent pages, as in Spread. Pictures are drawn when first needed.
+    private void UpdateMagazineScene()
+    {
+        var left = _magazineNavigation.LeftPageIndex;
+        if (_magazineContentIndex == left) return;
+        _magazineContentIndex = left;
+        var spread = EnsureMagazineView();
+        var images = _magazineImages ??= MagazineSpreadImages.CreateSet();
+        View Page(int pageIndex) => new ImageSliceView(images[pageIndex / 2], pageIndex % 2, 2);
+        spread.LeftContent = Page(left);
+        spread.RightContent = Page(left + 1);
+        spread.PreviousLeftContent = _magazineNavigation.CanTurnBackward ? Page(left - 2) : null;
+        spread.PreviousRightContent = _magazineNavigation.CanTurnBackward ? Page(left - 1) : null;
+        spread.NextLeftContent = _magazineNavigation.CanTurnForward ? Page(left + 2) : null;
+        spread.NextRightContent = _magazineNavigation.CanTurnForward ? Page(left + 3) : null;
+        SemanticProperties.SetDescription(spread, MagazineCopy.Description(_magazineNavigation.SpreadIndex));
+    }
+
     private void UpdateContentScene()
     {
         // Before its first open the scene has no view; opening it applies the kind.
@@ -1308,12 +1401,12 @@ public partial class MainPage : ContentPage
 
     private void UpdateCounter()
     {
-        if (_scene == ShowcaseScene.Spread)
+        if (SpreadNavigation is { } spread)
         {
-            var right = _spreadNavigation.RightPageIndex;
+            var right = spread.RightPageIndex;
             PageCounterLabel.Text = right.HasValue
-                ? $"{_spreadNavigation.LeftPageIndex + 1:00}–{right.Value + 1:00} / {PageCount:00}"
-                : $"{_spreadNavigation.LeftPageIndex + 1:00} / {PageCount:00}";
+                ? $"{spread.LeftPageIndex + 1:00}–{right.Value + 1:00} / {spread.PageCount:00}"
+                : $"{spread.LeftPageIndex + 1:00} / {spread.PageCount:00}";
             return;
         }
 
@@ -1323,11 +1416,12 @@ public partial class MainPage : ContentPage
 
     private void UpdateNavigationButtons()
     {
-        var canBack = _scene == ShowcaseScene.Spread
-            ? _spreadNavigation.CanTurnBackward && _spreadView?.CanTurnBackward == true
+        var spread = SpreadNavigation;
+        var canBack = spread is not null
+            ? spread.CanTurnBackward && ActiveSpreadView?.CanTurnBackward == true
             : _navigation[_scene].CanTurnBackward;
-        var canForward = _scene == ShowcaseScene.Spread
-            ? _spreadNavigation.CanTurnForward && _spreadView?.CanTurnForward == true
+        var canForward = spread is not null
+            ? spread.CanTurnForward && ActiveSpreadView?.CanTurnForward == true
             : _navigation[_scene].CanTurnForward;
         PreviousButton.IsEnabled = canBack;
         NextButton.IsEnabled = canForward;
@@ -1345,6 +1439,7 @@ public partial class MainPage : ContentPage
         SetSceneButtonStyle(BenchmarkSceneButton, MobileBenchmarkSceneButton, ShowcaseScene.Benchmark, normalScene, selectedScene);
         SetSceneButtonStyle(PeelSceneButton, MobilePeelSceneButton, ShowcaseScene.Peel, normalScene, selectedScene);
         SetSceneButtonStyle(CalendarSceneButton, MobileCalendarSceneButton, ShowcaseScene.Calendar, normalScene, selectedScene);
+        SetSceneButtonStyle(MagazineSceneButton, MobileMagazineSceneButton, ShowcaseScene.Magazine, normalScene, selectedScene);
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
         var selected = (Style)Application.Current.Resources["CobaltButton"];
@@ -1374,6 +1469,7 @@ public partial class MainPage : ContentPage
         _benchmarkView?.CancelInteraction();
         _peelView?.CancelInteraction();
         _calendarView?.CancelInteraction();
+        _magazineView?.CancelInteraction();
     }
 
     private void ClearAllContent()
@@ -1419,6 +1515,15 @@ public partial class MainPage : ContentPage
             spread.NextRightContent = null;
             spread.PreviousRightContent = null;
             spread.NextLeftContent = null;
+        }
+        if (_magazineView is { } magazine)
+        {
+            magazine.LeftContent = null;
+            magazine.RightContent = null;
+            magazine.PreviousLeftContent = null;
+            magazine.NextRightContent = null;
+            magazine.PreviousRightContent = null;
+            magazine.NextLeftContent = null;
         }
     }
 

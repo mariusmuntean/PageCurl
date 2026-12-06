@@ -11,6 +11,8 @@ internal enum ShowcaseScene
     Peel,
     // A wall calendar bound along its top edge (plan item D5); created on first open.
     Calendar,
+    // Full-bleed pictures that run across both pages of a spread (plan item D6); created on first open.
+    Magazine,
 }
 
 internal enum ShowcaseContentKind

@@ -31,6 +31,7 @@
                         <Button x:Name="BenchmarkSceneButton" Text="04  Benchmark" CommandParameter="Benchmark" Clicked="OnSceneClicked" />
                         <Button x:Name="PeelSceneButton" Text="05  Peel" CommandParameter="Peel" Clicked="OnSceneClicked" />
                         <Button x:Name="CalendarSceneButton" Text="06  Calendar" CommandParameter="Calendar" Clicked="OnSceneClicked" />
+                        <Button x:Name="MagazineSceneButton" Text="07  Magazine" CommandParameter="Magazine" Clicked="OnSceneClicked" />
                     </VerticalStackLayout>
                     <Label Grid.Row="2" Text="Drag an edge, or use Previous and Next." Style="{StaticResource QuietText}" Margin="10" />
                 </Grid>
@@ -49,7 +50,7 @@
                         PageTurnCompleted="OnPageTurnCompleted"
                         PageChangeThresholdCrossed="OnThresholdCrossed"
                         SemanticProperties.Description="Single interactive page. Drag any free edge or corner." />
-                    <!-- Spread, Content, Benchmark, Peel and Calendar views are created on first open (plan items D1, D3, D4, D5). -->
+                    <!-- Spread, Content, Benchmark, Peel, Calendar and Magazine views are created on first open (plan items D1, D3, D4, D5, D6). -->
                     <Border
                         x:Name="PerformanceOverlay"
                         IsVisible="False"
@@ -236,6 +237,7 @@
                         <Button x:Name="MobileBenchmarkSceneButton" Text="Benchmark" CommandParameter="Benchmark" Clicked="OnSceneClicked" />
                         <Button x:Name="MobilePeelSceneButton" Text="Peel" CommandParameter="Peel" Clicked="OnSceneClicked" />
                         <Button x:Name="MobileCalendarSceneButton" Text="Calendar" CommandParameter="Calendar" Clicked="OnSceneClicked" />
+                        <Button x:Name="MobileMagazineSceneButton" Text="Magazine" CommandParameter="Magazine" Clicked="OnSceneClicked" />
                     </HorizontalStackLayout>
                 </ScrollView>
                 <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="7">

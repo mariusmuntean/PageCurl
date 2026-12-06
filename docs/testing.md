@@ -358,6 +358,21 @@ scrollable scene row, at least one width must overflow the row, and selecting
 each scene, right to the last and back to the first, must scroll its button
 fully into view.
 
+The `magazine-spread` suite (plan item D6, about 3 s here) opens the Magazine
+scene in a fresh demo with the same first-open, budget, GPU-surface and rail
+checks. It must be a `PageSpreadView` with the pictures' 3:4 page shape whose
+pages each show one half of their spread's picture (only the first two
+pictures drawn on open), and the Anchor and Page shape options must be hidden
+there and must not change it. A page must draw no more pixels than its half
+of the picture has. Before and after a drag of the right page's outer edge,
+the snapshots the library turns (right page, sheet back, next right page,
+left page, previous sheet back) are compared on a 12x12 grid reaching 4% from
+every edge with the half of the picture that page draws: the mean channel
+difference must be at most 12 and at least three times smaller than against
+the other half, so every page is full-bleed and each picture continues across
+the fold. The drag must draw on the GPU and show the second spread
+(`03–04 / 08`); Next must walk to the last spread and Previous back.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or

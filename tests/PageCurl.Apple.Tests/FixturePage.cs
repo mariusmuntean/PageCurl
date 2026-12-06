@@ -100,6 +100,7 @@ public sealed class FixturePage : ContentPage
             await Suite("video-still", () => VideoSnapshotTests.RunAsync(window, _results));
             await Suite("peel-reveal", () => PeelRevealTests.RunAsync(window, _results));
             await Suite("calendar-flip", () => CalendarFlipTests.RunAsync(window, _results));
+            await Suite("magazine-spread", () => MagazineSpreadTests.RunAsync(window, _results));
             // Evidence runs only (PAGECURL_PERF_D1=1): GPU surfaces, footprint and first-open costs.
             if (Environment.GetEnvironmentVariable("PAGECURL_PERF_D1") == "1")
                 await Suite("scene-footprint", () => SceneFootprintTests.RunAsync(window, _results));

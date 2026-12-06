@@ -42,3 +42,29 @@ internal static class CalendarCopy
         ? $"Wall calendar, {Months[monthIndex]} {Year}. Lift the bottom edge, or use Next, to see {Months[monthIndex + 1]}."
         : $"Wall calendar, {Months[monthIndex]} {Year}, the last month. Use Previous to go back.";
 }
+
+// The Magazine scene's issue (plan item D6): one story per spread, each with
+// a full-bleed picture drawn in code (MagazineSpreadImages) that runs across
+// both pages. The text sits on the left page, clear of the fold.
+internal readonly record struct MagazineStory(string Kicker, string Headline, string Caption);
+
+internal static class MagazineCopy
+{
+    public const string Masthead = "FIELD NOTES";
+    public const string Credit = "Generated illustration";
+
+    public static IReadOnlyList<MagazineStory> Stories { get; } = Array.AsReadOnly(new MagazineStory[]
+    {
+        new("COAST", "Dawn on the coast", "One picture fills both pages and runs across the fold."),
+        new("DUNES", "Wind-cut dunes", "This half arrived on the back of the page you turned."),
+        new("LAKE", "A still alpine lake", "Drag the left page's outer edge to turn back."),
+        new("AURORA", "Northern lights", "The last spread. Drag the left edge, or use Previous, to go back."),
+    });
+
+    // Two pages per story.
+    public static int PageCount => Stories.Count * 2;
+
+    public static string Description(int spreadIndex) => spreadIndex < Stories.Count - 1
+        ? $"Magazine spread {spreadIndex + 1} of {Stories.Count}: {Stories[spreadIndex].Headline}. One picture runs across both pages. Drag the right page's outer edge, or use Next, to see {Stories[spreadIndex + 1].Headline}."
+        : $"Magazine spread {spreadIndex + 1} of {Stories.Count}: {Stories[spreadIndex].Headline}, the last spread. One picture runs across both pages. Use Previous to go back.";
+}
