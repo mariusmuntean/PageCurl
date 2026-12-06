@@ -264,10 +264,13 @@ scenario and every run.
   and matching the CPU reference (above); a `PageTurnView` on SkiaSharp's GPU
   view (Metal on Mac Catalyst) leaves its active GPU frames unlit with `Auto`
   and lights them after `LightingQuality = Shader` on the same view; the demo
-  switch. Suite time here 219 ms (Metal comparison 157 ms, view 45 ms). The
-  first version (two views, `6882f8e`) took 233 ms here and 1,325 ms on the
-  hosted runner, whose native step then took 103 s of its 120 s; `8e6a0d8`
-  uses one view and reports each part's time.
+  switch. The default run compares the flap and corner turns; with
+  `PAGECURL_PERF_R7=1` it compares all four turns (the figures above) and
+  adds the timings. Suite time: `6882f8e` (two views, four turns) 233 ms here
+  and 1,325 ms on the hosted runner; `8e6a0d8` (one view) 219 ms here and
+  1,010 ms hosted (Metal comparison 761 ms, view 212 ms; native step 111 s of
+  its 120 s); the final version (two turns by default) 144 ms here (84 ms
+  comparison, 44 ms view).
 - Existing tests, goldens and assertions are unchanged. `GoldenImageTests`
   only exposes its helpers as `internal` for the new group.
 
@@ -289,7 +292,7 @@ scenario and every run.
   (`iossimulator-arm64`), `net10.0-android` Release — 0 warnings.
 - Native Apple fixture (Release, `tools/run-native-fixture.py`): 149 PASS
   lines (146 before, per the R6 record, plus 3); with `PAGECURL_PERF_R7=1`
-  the same lines plus `R7_TIMING`. Every run exited 1 only on the known local
+  the same lines (four compared turns) plus `R7_TIMING`. Every run exited 1 only on the known local
   `ReaderExampleTests` "Accessibility traversal failed" host failure, which
   runs last. A run with the comparison at 150 by 200 pixels failed its own
   bound (vertex-lit Metal and CPU frames already differed in 200 pixels at
@@ -297,8 +300,8 @@ scenario and every run.
 - `tests/PageCurl.Benchmarks` built DLLs with `--markdown` and `--compare`, as above.
 - `python3 -m unittest discover -s tools/tests -p 'test_*.py'` — 65 tests OK.
 - `bash tools/check-workflow-projects.sh` — OK.
-- Hosted CI: `5467166`, `4e61583` and `6882f8e` passed (Verify: core, mobile
-  with the native fixture, windows).
+- Hosted CI: `5467166`, `4e61583`, `6882f8e` and `8e6a0d8` passed (Verify:
+  core, mobile with the native fixture, windows).
 
 ## Device checks needed (maintainer)
 

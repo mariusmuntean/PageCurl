@@ -358,8 +358,10 @@ SkiaSharp's view on the GPU (not the canvas), record the failure and paint.
 The demo's "Metal drawing" switch must request `Metal` or `OpenGL` explicitly
 on all four scene renderers while the overlay shows and `Auto` once it hides.
 
-Lighting probes (plan item R7, about 0.2 s) draw four turns (edge at two
-progresses, early spread, pinned corner) on an offscreen Metal context: a
+Lighting probes (plan item R7, about 0.15 s here and under 1 s on the hosted
+runner) draw an edge turn with a flap and a pinned-corner turn (with
+`PAGECURL_PERF_R7=1` also an earlier edge turn and an early spread) on an
+offscreen Metal context: a
 renderer asked for `Shader` must light the frame (pixels brighter and darker
 than the vertex-lit Metal frame), a default renderer must not, and the lit
 Metal frame may differ from the CPU lighting reference in at most 1% more
