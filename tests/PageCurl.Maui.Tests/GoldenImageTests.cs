@@ -20,7 +20,7 @@ internal static class GoldenImageTests
     public const string RegenerateVariable = "PAGECURL_REGENERATE_GOLDENS";
 
     // Maximum per-channel difference for a pixel to count as equal.
-    private const int ChannelTolerance = 2;
+    internal const int ChannelTolerance = 2;
 
     // A pixel matches when some pixel within this radius in the other image is
     // within the channel tolerance, checked in both directions. Mesh textures
@@ -260,7 +260,7 @@ internal static class GoldenImageTests
             + $"Review and commit them, then rerun without {RegenerateVariable}.");
     }
 
-    private static List<GoldenCase> CreateCases()
+    internal static List<GoldenCase> CreateCases()
     {
         const float w = PageWidth;
         const float h = PageHeight;
@@ -447,7 +447,7 @@ internal static class GoldenImageTests
 
     // Rasterizes both mesh streams as opaque white without antialiasing; its
     // boundaries locate the sheet silhouette independently of the texture.
-    private static bool[]? RenderSilhouette(
+    internal static bool[]? RenderSilhouette(
         SKImageInfo info,
         MeshVertex[] frontVertices,
         int frontCount,
@@ -513,7 +513,7 @@ internal static class GoldenImageTests
         canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
     }
 
-    private static Comparison Compare(SKBitmap? reference, SKBitmap actual, bool[]? silhouette)
+    internal static Comparison Compare(SKBitmap? reference, SKBitmap actual, bool[]? silhouette)
     {
         if (reference is null) return new Comparison("reference could not be decoded", null);
         if (reference.Width != actual.Width || reference.Height != actual.Height)
@@ -609,7 +609,7 @@ internal static class GoldenImageTests
         return best;
     }
 
-    private static void WritePng(SKBitmap bitmap, string path)
+    internal static void WritePng(SKBitmap bitmap, string path)
     {
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
@@ -617,7 +617,7 @@ internal static class GoldenImageTests
         data.SaveTo(stream);
     }
 
-    private sealed record GoldenCase(
+    internal sealed record GoldenCase(
         string Name,
         int Width,
         int Height,
@@ -638,13 +638,13 @@ internal static class GoldenImageTests
         public void Dispose() => Frame.Dispose();
     }
 
-    private sealed record Comparison(string? Failure, SKBitmap? Diff);
+    internal sealed record Comparison(string? Failure, SKBitmap? Diff);
 
     /// <summary>
     /// Deterministic 2x page textures: a checkerboard for texture swimming and
     /// text-like stripes for sampling detail. No fonts, so no host dependency.
     /// </summary>
-    private sealed class GoldenPageImages : IDisposable
+    internal sealed class GoldenPageImages : IDisposable
     {
         public GoldenPageImages()
         {

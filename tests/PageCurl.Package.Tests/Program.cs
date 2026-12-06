@@ -30,7 +30,8 @@ if (without?.Name != "SKGLViewHandler" || with?.Name != "PageTurnViewHandler" ||
 if (PageTurnView.RenderBackendProperty.DefaultValue is not PageRenderBackend.Auto
     || PageTurnView.ActiveRenderBackendProperty.DefaultValue is not PageRenderBackend.Gpu
     || !PageTurnView.ActiveRenderBackendProperty.IsReadOnly
-    || PageTurnView.GpuApiProperty.DefaultValue is not PageGpuApi.Auto)
+    || PageTurnView.GpuApiProperty.DefaultValue is not PageGpuApi.Auto
+    || PageTurnView.LightingQualityProperty.DefaultValue is not PageLightingQuality.Auto)
     throw new InvalidOperationException("Packaged render backend properties changed.");
 Console.WriteLine($"PASS package consumer: {without.Name} without UsePageCurl, {with.Name} with it");
 
@@ -70,6 +71,15 @@ internal static class ConsumerApi
         content.Renderer.GpuApi = PageGpuApi.OpenGL;
         spread.Overlay.GpuApi = PageGpuApi.Auto;
         _ = PageTurnView.GpuApiProperty;
+    }
+
+    public static PageLightingQuality UseLighting(PageTurnView view, PageCurlView content, PageSpreadView spread)
+    {
+        view.LightingQuality = PageLightingQuality.Shader;
+        content.Renderer.LightingQuality = PageLightingQuality.Vertex;
+        spread.Overlay.LightingQuality = PageLightingQuality.Auto;
+        _ = PageTurnView.LightingQualityProperty;
+        return view.ActiveLightingQuality;
     }
 
     public static Task UseContent(PageCurlView view, CancellationToken token)

@@ -34,6 +34,13 @@ public static class MauiProgram
         view.GpuApi = PageGpuApi.Metal;
         return view.GpuApi;
     }
+
+    // Shader lighting (plan item R7) compiles against the Windows assets too.
+    public static PageLightingQuality SelectShaderLighting(PageTurnView view)
+    {
+        view.LightingQuality = PageLightingQuality.Shader;
+        return view.ActiveLightingQuality;
+    }
 }
 
 public sealed class ConsumerApp : Application

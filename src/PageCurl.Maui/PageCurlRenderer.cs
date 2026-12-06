@@ -42,6 +42,14 @@ internal sealed class PageCurlRenderer
     /// </summary>
     internal const bool PreUploadTexturesByDefault = true;
 
+    /// <summary>
+    /// Internal switch for plan item R7: the lighting that
+    /// <see cref="PageLightingQuality.Auto"/> resolves to. Shader lighting
+    /// becomes the default only with device evidence; until then the shipped
+    /// default stays per-vertex shading.
+    /// </summary>
+    internal const PageLightingQuality AutoLightingQuality = PageLightingQuality.Vertex;
+
     private static readonly AdaptiveMeshBuilder PublicAdaptiveBuilder = PageCurlGeometry.BuildAdaptive;
     private readonly PageCurlOptions _options;
     private PageMeshBuffer? _meshBuffer;
@@ -66,6 +74,9 @@ internal sealed class PageCurlRenderer
     private int _previousFrontVertexCount;
     private int _previousBackVertexCount;
     private PageTextureCache _textures = new();
+    private PageLightingQuality _lightingQuality;
+    private PageLightingEffects? _lighting;
+    private string _lightingSource = PageLightingEffects.HighlightSource;
 
     /// <summary>Draws the mesh selected by <see cref="PageCurlOptions.Tessellation"/>.</summary>
     public PageCurlRenderer(PageCurlOptions options)
@@ -204,6 +215,76 @@ internal sealed class PageCurlRenderer
     /// </summary>
     internal bool UseMipmaps { get; set; } = true;
 
+    /// <summary>
+    /// The requested lighting (plan item R7). <see cref="PageLightingQuality.Auto"/>
+    /// resolves to <see cref="AutoLightingQuality"/>. Shader lighting compiles
+    /// its effect when requested and applies only to frames drawn with a GPU
+    /// context (or on raster canvases with <see cref="ShaderLightingOnRaster"/>).
+    /// </summary>
+    internal PageLightingQuality LightingQuality
+    {
+        get => _lightingQuality;
+        set
+        {
+            if (value is < PageLightingQuality.Auto or > PageLightingQuality.Shader)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            _lightingQuality = value;
+            if (ResolvedLightingQuality == PageLightingQuality.Shader)
+            {
+                EnsureLighting();
+            }
+        }
+    }
+
+    /// <summary>The requested lighting with <see cref="PageLightingQuality.Auto"/> resolved.</summary>
+    internal PageLightingQuality ResolvedLightingQuality =>
+        _lightingQuality == PageLightingQuality.Auto ? AutoLightingQuality : _lightingQuality;
+
+    /// <summary>
+    /// The lighting GPU frames get: <see cref="PageLightingQuality.Shader"/>
+    /// when it is requested and its effect compiled, otherwise
+    /// <see cref="PageLightingQuality.Vertex"/>.
+    /// </summary>
+    internal PageLightingQuality ActiveLightingQuality =>
+        ResolvedLightingQuality == PageLightingQuality.Shader && LightingFailure is null
+            ? PageLightingQuality.Shader
+            : PageLightingQuality.Vertex;
+
+    /// <summary>Why the lighting effect could not be created, for diagnostics; null if it never failed.</summary>
+    internal string? LightingFailure { get; private set; }
+
+    /// <summary>The lighting objects, while shader lighting is in use.</summary>
+    internal PageLightingEffects? LightingEffects => _lighting;
+
+    /// <summary>
+    /// Test seam: the SkSL source of the highlight filter. Setting it drops the
+    /// current effect and any recorded failure; the next lit frame compiles it.
+    /// </summary>
+    internal string LightingSource
+    {
+        get => _lightingSource;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _lightingSource = value;
+            _lighting?.Dispose();
+            _lighting = null;
+            LightingFailure = null;
+        }
+    }
+
+    /// <summary>
+    /// Test and benchmark seam: draws shader lighting on raster canvases too, as
+    /// the CPU reference for the lighting goldens. Renderers never set it.
+    /// </summary>
+    internal bool ShaderLightingOnRaster { get; set; }
+
+    /// <summary>Whether the last active frame was drawn with shader lighting.</summary>
+    internal bool LastFrameUsedShaderLighting { get; private set; }
+
     /// <summary>Test seam: replaces the GPU uploader. Disposes the current copies.</summary>
     internal void UseTextureCache(PageTextureCache textures)
     {
@@ -233,13 +314,17 @@ internal sealed class PageCurlRenderer
     /// draw those copies; the pixels are the same.
     /// </summary>
     public void Render(SKCanvas canvas, GRRecordingContext? context, in PageCurlRenderFrame frame) =>
-        RenderWithTextureContext(canvas, TextureContextOf(context), in frame);
+        RenderCore(canvas, TextureContextOf(context), gpuSurface: context is not null, in frame);
 
     /// <summary>
     /// Draws a frame with an explicit texture context: the object the cache
     /// keys GPU copies by and passes to its uploader, or null for no copies.
+    /// The canvas counts as a raster canvas for lighting.
     /// </summary>
-    internal void RenderWithTextureContext(SKCanvas canvas, object? textureContext, in PageCurlRenderFrame frame)
+    internal void RenderWithTextureContext(SKCanvas canvas, object? textureContext, in PageCurlRenderFrame frame) =>
+        RenderCore(canvas, textureContext, gpuSurface: false, in frame);
+
+    private void RenderCore(SKCanvas canvas, object? textureContext, bool gpuSurface, in PageCurlRenderFrame frame)
     {
         EnsureResources();
         var snapshot = frame.Snapshot;
@@ -303,6 +388,36 @@ internal sealed class PageCurlRenderer
         }
 
         var offset = new SKPoint(viewport.Origin.X, viewport.Origin.Y);
+        var backsideImage = frame.BacksideMode switch
+        {
+            PageBacksideMode.MirroredFront => frontImage,
+            PageBacksideMode.CustomContent => _textures.Resolve(frame.BackImage) ?? frontImage,
+            _ => null,
+        };
+        var lighting = (gpuSurface || ShaderLightingOnRaster)
+            && ResolvedLightingQuality == PageLightingQuality.Shader
+            ? EnsureLighting()
+            : null;
+        LastFrameUsedShaderLighting = lighting is not null;
+        if (lighting is not null)
+        {
+            lighting.UpdateShadows(MathF.Min(pageSize.X, pageSize.Y));
+            DrawLitMeshes(
+                canvas,
+                lighting,
+                frontVertices,
+                frontVertexCount,
+                frontImage,
+                backVertices,
+                backVertexCount,
+                backsideImage,
+                in frame,
+                pageRect,
+                offset,
+                snapshot.FreeEdge);
+            return;
+        }
+
         DrawMesh(
             canvas,
             frontVertices,
@@ -320,12 +435,6 @@ internal sealed class PageCurlRenderer
             offset,
             PageEdge.Auto,
             ref _previousFrontVertexCount);
-        var backsideImage = frame.BacksideMode switch
-        {
-            PageBacksideMode.MirroredFront => frontImage,
-            PageBacksideMode.CustomContent => _textures.Resolve(frame.BackImage) ?? frontImage,
-            _ => null,
-        };
         DrawMesh(
             canvas,
             backVertices,
@@ -345,6 +454,93 @@ internal sealed class PageCurlRenderer
             ref _previousBackVertexCount);
     }
 
+    // Shader lighting (plan item R7). The meshes, their vertex arrays and the
+    // page draws are exactly those of the vertex path; the lighting adds draws
+    // of the same two vertex objects, so a frame still creates two of them.
+    // Order: the turning sheet's shadow (its silhouette in one layer, wide and
+    // narrow blur) before the sheet, so only the uncovered page underneath
+    // keeps it; the front page; its highlight; the flap's narrow edge shadow
+    // on the front page and whatever else lies under it; the flap. A single
+    // page clips the sheet's shadow to the page; a spread sheet swings over
+    // the facing page, so its shadow may fall anywhere on the canvas.
+    private void DrawLitMeshes(
+        SKCanvas canvas,
+        PageLightingEffects lighting,
+        MeshVertex[] frontVertices,
+        int frontVertexCount,
+        SKImage? frontImage,
+        MeshVertex[] backVertices,
+        int backVertexCount,
+        SKImage? backsideImage,
+        in PageCurlRenderFrame frame,
+        SKRect pageRect,
+        SKPoint offset,
+        PageEdge freeEdge)
+    {
+        using var front = CreateMesh(
+            frontVertices,
+            frontVertexCount,
+            frontImage,
+            PageBacksideMode.CustomContent,
+            1,
+            SKColors.White,
+            ref _frontShader,
+            ref _frontShaderImage,
+            _frontPoints,
+            _frontTexturePoints,
+            _frontColors,
+            offset,
+            PageEdge.Auto,
+            ref _previousFrontVertexCount);
+        using var back = CreateMesh(
+            backVertices,
+            backVertexCount,
+            backsideImage,
+            frame.BacksideMode,
+            frame.BacksideDimFactor,
+            frame.BacksideColor,
+            ref _backShader,
+            ref _backShaderImage,
+            _backPoints,
+            _backTexturePoints,
+            _backColors,
+            offset,
+            freeEdge,
+            ref _previousBackVertexCount);
+        if (front is not null || back is not null)
+        {
+            var saved = canvas.Save();
+            if (!_options.TurnAcrossHinge) canvas.ClipRect(pageRect);
+            canvas.SaveLayer(lighting.SheetShadowPaint);
+            if (front is not null) canvas.DrawVertices(front, SKBlendMode.Modulate, lighting.SilhouettePaint);
+            if (back is not null) canvas.DrawVertices(back, SKBlendMode.Modulate, lighting.SilhouettePaint);
+            canvas.RestoreToCount(saved);
+        }
+
+        if (front is not null)
+        {
+            DrawMeshVertices(canvas, front, _frontPaint!, _frontShader);
+            canvas.DrawVertices(front, SKBlendMode.Modulate, lighting.HighlightPaint);
+        }
+
+        if (back is not null)
+        {
+            canvas.DrawVertices(back, SKBlendMode.Modulate, lighting.EdgeShadowPaint);
+            DrawMeshVertices(canvas, back, _backPaint!, _backShader);
+        }
+    }
+
+    // Compiles the lighting effect once; a failure is recorded and the renderer
+    // shades per vertex from then on.
+    private PageLightingEffects? EnsureLighting()
+    {
+        if (_lighting is not null) return _lighting;
+        if (LightingFailure is not null) return null;
+        _lighting = PageLightingEffects.TryCreate(_lightingSource, out var failure);
+        LightingFailure = failure;
+        return _lighting;
+    }
+
     public void EnsureResources()
     {
         _frontPaint ??= new SKPaint { IsAntialias = true };
@@ -356,6 +552,9 @@ internal sealed class PageCurlRenderer
     public void ReleaseResources()
     {
         ReleaseShaders();
+        // Lighting objects are the renderer's own; a later lit frame recreates them.
+        _lighting?.Dispose();
+        _lighting = null;
         // Internal GPU copies only; caller images are never disposed.
         _textures.Clear();
         _frontPaint?.Dispose();
@@ -412,13 +611,64 @@ internal sealed class PageCurlRenderer
         PageEdge freeEdge,
         ref int previousCount)
     {
-        if (count < 3)
+        // The array draw overload leaves the native vertex copy to finalization.
+        // Own that copy explicitly so large frames release it promptly.
+        using var mesh = CreateMesh(
+            vertices,
+            count,
+            image,
+            backsideMode,
+            dimFactor,
+            solidColor,
+            ref shader,
+            ref shaderImage,
+            points,
+            texturePoints,
+            colors,
+            offset,
+            freeEdge,
+            ref previousCount);
+        if (mesh is null)
         {
             return;
         }
 
-        EnsureShader(image, ref shader, ref shaderImage);
+        DrawMeshVertices(canvas, mesh, paint, shader);
+    }
+
+    private static void DrawMeshVertices(SKCanvas canvas, SKVertices mesh, SKPaint paint, SKShader? shader)
+    {
         paint.Shader = shader;
+        canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
+        paint.Shader = null;
+    }
+
+    // Converts a mesh into the Skia arrays and copies them into one native
+    // vertex object, or returns null for fewer than three vertices. Each
+    // vertex color is the shaded page color; its red channel carries the
+    // shade on the front mesh, which the lighting highlight reads.
+    private static SKVertices? CreateMesh(
+        MeshVertex[] vertices,
+        int count,
+        SKImage? image,
+        PageBacksideMode backsideMode,
+        float dimFactor,
+        SKColor solidColor,
+        ref SKShader? shader,
+        ref SKImage? shaderImage,
+        SKPoint[] points,
+        SKPoint[] texturePoints,
+        SKColor[] colors,
+        SKPoint offset,
+        PageEdge freeEdge,
+        ref int previousCount)
+    {
+        if (count < 3)
+        {
+            return null;
+        }
+
+        EnsureShader(image, ref shader, ref shaderImage);
         var imageWidth = image?.Width ?? 1;
         var imageHeight = image?.Height ?? 1;
         for (var i = 0; i < count; i++)
@@ -459,11 +709,7 @@ internal sealed class PageCurlRenderer
         }
 
         previousCount = count;
-        // The array draw overload leaves the native vertex copy to finalization.
-        // Own that copy explicitly so large frames release it promptly.
-        using var mesh = SKVertices.CreateCopy(SKVertexMode.Triangles, points, texturePoints, colors);
-        canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
-        paint.Shader = null;
+        return SKVertices.CreateCopy(SKVertexMode.Triangles, points, texturePoints, colors);
     }
 
     private static void EnsureShader(SKImage? image, ref SKShader? shader, ref SKImage? shaderImage)

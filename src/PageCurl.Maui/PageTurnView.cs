@@ -197,6 +197,19 @@ public sealed class PageTurnView : SKGLView
         validateValue: static (_, value) => value is PageGpuApi api
             && Enum.IsDefined(api));
 
+    /// <summary>
+    /// Selects how turning pages are lit. <see cref="PageLightingQuality.Shader"/>
+    /// adds a GPU lighting effect; the software backend always shades per vertex.
+    /// </summary>
+    public static readonly BindableProperty LightingQualityProperty = BindableProperty.Create(
+        nameof(LightingQuality),
+        typeof(PageLightingQuality),
+        typeof(PageTurnView),
+        PageLightingQuality.Auto,
+        validateValue: static (_, value) => value is PageLightingQuality quality
+            && Enum.IsDefined(quality),
+        propertyChanged: OnLightingQualityChanged);
+
     private readonly PageCurlOptions _options;
     private readonly PageCurlRenderer _renderer;
     private PageSoftwareRenderer? _softwareRenderer;
@@ -392,6 +405,33 @@ public sealed class PageTurnView : SKGLView
         set => SetValue(GpuApiProperty, value);
     }
 
+    /// <summary>
+    /// Gets or sets how turning pages are lit: <see cref="PageLightingQuality.Auto"/>
+    /// (the default) lets the library choose and currently shades per vertex,
+    /// as earlier releases did; <see cref="PageLightingQuality.Shader"/> adds a
+    /// specular highlight along the bend, a soft shadow on the page underneath
+    /// and a shadow along the turning sheet's edges, drawn on the GPU. It works
+    /// with or without <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// </summary>
+    public PageLightingQuality LightingQuality
+    {
+        get => (PageLightingQuality)GetValue(LightingQualityProperty);
+        set => SetValue(LightingQualityProperty, value);
+    }
+
+    /// <summary>
+    /// Gets the lighting this view draws with: <see cref="PageLightingQuality.Shader"/>
+    /// when it is requested (directly or through <see cref="PageLightingQuality.Auto"/>),
+    /// the view draws on the GPU and the lighting effect compiled; otherwise
+    /// <see cref="PageLightingQuality.Vertex"/>.
+    /// </summary>
+    public PageLightingQuality ActiveLightingQuality => ActiveRenderBackend == PageRenderBackend.Software
+        ? PageLightingQuality.Vertex
+        : _renderer.ActiveLightingQuality;
+
+    /// <summary>Why the lighting effect could not be created, for diagnostics; null if it never failed.</summary>
+    internal string? LightingFailure => _renderer.LightingFailure;
+
     /// <summary>Why the PageCurl handler last gave up the GPU surface, for diagnostics; null if it never did.</summary>
     internal string? RenderBackendFailure { get; private set; }
 
@@ -570,6 +610,13 @@ public sealed class PageTurnView : SKGLView
         {
             view.InvalidateSurface();
         }
+    }
+
+    private static void OnLightingQualityChanged(BindableObject bindable, object? oldValue, object? newValue)
+    {
+        var view = (PageTurnView)bindable;
+        view._renderer.LightingQuality = (PageLightingQuality)newValue!;
+        OnVisualPropertyChanged(bindable, oldValue, newValue);
     }
 
     private static void OnInteractionOptionChanged(

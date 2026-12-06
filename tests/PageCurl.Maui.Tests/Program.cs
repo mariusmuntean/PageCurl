@@ -54,7 +54,9 @@ internal static class Program
             Console.WriteLine($"PASS {nameof(MetalBackendTests)}");
             MetalDefaultTests.RunAll();
             Console.WriteLine($"PASS {nameof(MetalDefaultTests)}");
-            Console.WriteLine("All 12 MAUI test groups passed.");
+            LightingTests.RunAll();
+            Console.WriteLine($"PASS {nameof(LightingTests)}");
+            Console.WriteLine("All 13 MAUI test groups passed.");
             return 0;
         }
         catch (Exception exception)
