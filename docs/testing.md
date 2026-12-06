@@ -266,7 +266,9 @@ levels per channel. They also cancel a capture before and during its draw
 disposed and frees it then, and check the internal resolution cap and the
 opt-in renderer cap. Capture time and footprint for a 1170 by 1560 pixel
 page are logged as `PERF_R3`; the fixture asserts only that the single-pass
-median is below the three-pass median.
+median is below the three-pass median. Footprint samples need
+`PAGECURL_PERF_R3_FOOTPRINT=1`; hosted runs skip their 2.5 s of settling
+waits and 40 extra captures.
 
 Render backend probes (plan item R4) attach the PageCurl handler (what
 `UsePageCurl()` registers) to views before they join a layout, with the

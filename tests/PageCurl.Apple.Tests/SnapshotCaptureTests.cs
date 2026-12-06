@@ -311,8 +311,13 @@ internal static class SnapshotCaptureTests
         // Footprint of ten held captures per path, after the run loop has had
         // time to drain autoreleased intermediates (informational; the kernel
         // updates the footprint lazily, so values are approximate).
+        // Evidence only (PAGECURL_PERF_R3_FOOTPRINT=1): hosted runs skip its
+        // 2.5 s of settling waits and 40 extra captures to stay within the
+        // runner's 120 s bound, as they skip the PERF_R4 and PERF_R5 rounds.
         var footprints = new Dictionary<bool, List<double>> { [false] = new(), [true] = new() };
-        foreach (var mode in new[] { false, true, false, true })
+        var footprintModes = Environment.GetEnvironmentVariable("PAGECURL_PERF_R3_FOOTPRINT") == "1"
+            ? new[] { false, true, false, true } : [];
+        foreach (var mode in footprintModes)
         {
             await Task.Delay(500);
             var before = Footprint();
@@ -321,7 +326,7 @@ internal static class SnapshotCaptureTests
             footprints[mode].Add((Footprint() - before) / 10d / 1048576d);
             foreach (var image in images) image.Dispose();
         }
-        await Task.Delay(500);
+        if (footprintModes.Length > 0) await Task.Delay(500);
         using var noUpdate = CaptureWith(content, afterUpdates: false);
         using var withUpdate = CaptureWith(content, afterUpdates: true);
         var (noUpdateMax, noUpdateFraction) = Compare(noUpdate, withUpdate);
@@ -331,10 +336,13 @@ internal static class SnapshotCaptureTests
         Require(single < three, Invariant($"Single-pass capture median {single:F2} ms is not below three-pass {three:F2} ms."));
         results.Add(Invariant(
             $"PERF_R3 page={cg.Width}x{cg.Height} trials={timings["single_pass"].Count} three_pass: {Stats(timings["three_pass"])} single_pass: {Stats(timings["single_pass"])} single_pass_no_update: {Stats(timings["single_pass_no_update"])} ")
-            + Invariant($"renderer_format=bpc{cg.BitsPerComponent}/bpp{cg.BitsPerPixel} transient_bytes three_pass={rendererBytes + skiaBytes} single_pass=0 retained_bytes={skiaBytes} footprint_mb_per_held_capture three_pass={string.Join("/", footprints[false].Select(v => v.ToString("F1", CultureInfo.InvariantCulture)))} single_pass={string.Join("/", footprints[true].Select(v => v.ToString("F1", CultureInfo.InvariantCulture)))} no_update_vs_update max_diff={noUpdateMax} differing={noUpdateFraction:P3}"));
+            + Invariant($"renderer_format=bpc{cg.BitsPerComponent}/bpp{cg.BitsPerPixel} transient_bytes three_pass={rendererBytes + skiaBytes} single_pass=0 retained_bytes={skiaBytes} footprint_mb_per_held_capture three_pass={Footprints(footprints[false])} single_pass={Footprints(footprints[true])} no_update_vs_update max_diff={noUpdateMax} differing={noUpdateFraction:P3}"));
         results.Add(Invariant($"PASS single-pass capture is faster than three-pass ({single:F2} vs {three:F2} ms median)"));
         window.Page = new ContentPage();
     }
+
+    private static string Footprints(List<double> values) => values.Count == 0
+        ? "skipped" : string.Join("/", values.Select(v => v.ToString("F1", CultureInfo.InvariantCulture)));
 
     private static View TimingPage()
     {

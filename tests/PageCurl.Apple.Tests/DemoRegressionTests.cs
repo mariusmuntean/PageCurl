@@ -161,7 +161,10 @@ internal static class DemoRegressionTests
         Invoke(page, "RequestTurn", PageTurnDirection.Forward);
         results.Add(page.FindByName<Label>("StatusLabel").Text == "Turning"
             ? "PASS animated command starts" : "FAIL animated status");
-        await Task.Delay(1500);
+        // Same 1.5 s deadline as before; stop waiting once the turn reports completion.
+        var turnWatch = Stopwatch.StartNew();
+        while (page.FindByName<Label>("StatusLabel").Text != "Turn complete" && turnWatch.Elapsed < TimeSpan.FromMilliseconds(1500))
+            await Task.Delay(10);
         results.Add(page.FindByName<Label>("StatusLabel").Text == "Turn complete"
             ? "PASS animated completion" : "FAIL animated completion");
         Check_compact_options(page, results);
