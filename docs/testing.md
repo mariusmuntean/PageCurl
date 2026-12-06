@@ -442,9 +442,11 @@ reject timeout, missing/partial output and contradictory exit/result cases.
 `PAGECURL_TEST_OUTPUT` selects the fixture log; a native build alone does not run
 its assertions. CI runs Core, isolated consumption and driver/replay tests on
 Linux, plus neutral MAUI and native assertions on macOS, retaining failure logs.
-Verify runs on every push, pull request and manual dispatch; a newer run for the
-same ref cancels the one still in progress, except on `master`, whose runs are
-never cancelled.
+Verify runs on pull requests to `master` and on manual dispatch
+(`gh workflow run verify.yml --ref <branch>`); pushes to branches, including
+merges to `master`, no longer run it. A newer run for the same ref (the pull
+request, or the dispatched branch) cancels the one still in progress, except on
+`master`, whose runs are never cancelled.
 The native host runs in Release with the demo's XAML source generation so timing
 checks exercise the shipping configuration. The fixture logs each suite's wall
 time (`SUITE_TIME`) and its own timer lateness at start and end

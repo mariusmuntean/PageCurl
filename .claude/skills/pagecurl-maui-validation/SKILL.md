@@ -69,6 +69,11 @@ path referenced by `.github/workflows/verify.yml` exists. Use
 solution; the workflow project set does not need to equal the solution project
 set.
 
+Verify runs on pull requests to `master` and on manual dispatch
+(`gh workflow run verify.yml --ref <branch>`). Pushes to branches no longer run
+it, so a pushed branch has no hosted evidence until a pull request or dispatch
+runs Verify for it.
+
 ## Report
 
 End the run with the commands executed, the status of each command, evidence paths, environment blockers, and any project documentation or validation record that needs updating.
