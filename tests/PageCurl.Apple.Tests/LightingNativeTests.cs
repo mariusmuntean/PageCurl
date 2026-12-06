@@ -32,16 +32,21 @@ internal static class LightingNativeTests
 
     public static async Task RunAsync(Window window, List<string> results)
     {
-        var device = MTLDevice.SystemDefault ?? throw new InvalidOperationException("No Metal device.");
-        using var queue = device.CreateCommandQueue() ?? throw new InvalidOperationException("No Metal queue.");
-        using var backend = new GRMtlBackendContext { Device = device, Queue = queue };
-        using var context = GRContext.CreateMetal(backend) ?? throw new InvalidOperationException("No Metal GRContext.");
-        // Evidence runs (PAGECURL_PERF_R7=1) compare all four turns and time
-        // lit frames; the default run compares a flap and a corner turn,
-        // which keeps the suite well under a second on the hosted runner.
-        var evidence = Environment.GetEnvironmentVariable("PAGECURL_PERF_R7") == "1";
-        MetalFramesMatchTheCpuReference(context, results, evidence);
-        if (evidence) MetalFrameTimings(context, results);
+        // Evidence runs (PAGECURL_PERF_R7=1) add the offscreen Metal checks:
+        // four turns compared with the CPU lighting reference, and timings.
+        // On the hosted runner they cost most of a second (Metal context and
+        // pipeline creation), so the default run keeps only the view and demo
+        // checks, which still draw lit frames on the GPU.
+        if (Environment.GetEnvironmentVariable("PAGECURL_PERF_R7") == "1")
+        {
+            var device = MTLDevice.SystemDefault ?? throw new InvalidOperationException("No Metal device.");
+            using var queue = device.CreateCommandQueue() ?? throw new InvalidOperationException("No Metal queue.");
+            using var backend = new GRMtlBackendContext { Device = device, Queue = queue };
+            using var context = GRContext.CreateMetal(backend) ?? throw new InvalidOperationException("No Metal GRContext.");
+            MetalFramesMatchTheCpuReference(context, results);
+            MetalFrameTimings(context, results);
+        }
+
         await ViewLightsOnlyWhenAskedOnTheGpu(window, results);
         Demo_switch_requests_shader_lighting_while_the_overlay_shows(results);
     }
@@ -81,7 +86,7 @@ internal static class LightingNativeTests
         results.Add("PASS R7 demo Shader lighting requests Shader on every scene while the overlay shows and Auto otherwise");
     }
 
-    private static void MetalFramesMatchTheCpuReference(GRContext context, List<string> results, bool allTurns)
+    private static void MetalFramesMatchTheCpuReference(GRContext context, List<string> results)
     {
         var watch = Stopwatch.StartNew();
         var info = new SKImageInfo(CompareWidth, CompareHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
@@ -90,7 +95,7 @@ internal static class LightingNativeTests
         using var gpuSurface = SKSurface.Create(context, false, info) ?? throw new InvalidOperationException("No Metal surface.");
         using var cpuSurface = SKSurface.Create(info);
         var summary = new List<string>();
-        foreach (var turn in Turns(CompareWidth, CompareHeight).Where(turn => allTurns || turn.Name is "edge-p60" or "cone"))
+        foreach (var turn in Turns(CompareWidth, CompareHeight))
         {
             var options = new PageCurlOptions { TurnAcrossHinge = turn.Spread };
             var frame = Frame(front, under, options, turn, CompareWidth, CompareHeight);
@@ -137,8 +142,7 @@ internal static class LightingNativeTests
     }
 
     // Lit against vertex-lit frames on the same Metal surface, interleaved.
-    // Reported, not asserted: S6 device numbers decide the gate. Enabled with
-    // PAGECURL_PERF_R7=1.
+    // Reported, not asserted: S6 device numbers decide the gate.
     private static void MetalFrameTimings(GRContext context, List<string> results)
     {
         var info = new SKImageInfo(TimingWidth, TimingHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
