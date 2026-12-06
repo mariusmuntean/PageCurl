@@ -3,7 +3,9 @@ using Microsoft.Maui;
 using Microsoft.Maui.Hosting;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using UIKit;
+using AVKit;
 using CommunityToolkit.Maui;
+using CommunityToolkit.Maui.Core.Handlers;
 using PageCurl.Maui;
 
 namespace PageCurl.Apple.Tests;
@@ -27,6 +29,21 @@ public sealed class TestDelegate : MauiUIApplicationDelegate
         var metal = Environment.GetEnvironmentVariable("PAGECURL_FIXTURE_METAL") == "1";
         if (metal || Environment.GetEnvironmentVariable("PAGECURL_FIXTURE_USE_PAGECURL") == "1") builder.UsePageCurl();
         if (metal) PageTurnViewHandler.AutoGpuApi = PageGpuApi.Metal;
+        // The fixture measures PageCurl, not AVKit. On the hosted runner,
+        // mediaanalysisd (Live Text/Visual Look Up frame analysis of paused
+        // native video) and siriactionsd/BackgroundShortcutRunner took 26-58 %
+        // of the 3 vCPUs right after the video suites, while the queued
+        // scene-switch checks ran. Turn off frame analysis and Now Playing
+        // publication for the fixture's players; playback is unchanged.
+        MediaElementHandler.PropertyMapper.AppendToMapping("PageCurlFixtureSystemServices", (handler, _) =>
+        {
+            foreach (var view in handler.PlatformView.Subviews)
+            {
+                if (view.NextResponder is not AVPlayerViewController controller) continue;
+                controller.AllowsVideoFrameAnalysis = false;
+                controller.UpdatesNowPlayingInfoCenter = false;
+            }
+        });
         return builder.Build();
     }
 }
