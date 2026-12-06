@@ -42,7 +42,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate** |
 | R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166) |
 | D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | done 3b2d0b6 |
-| D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | todo |
+| D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | done 64f6afe (not device-verified) |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | todo |
 | D5 | 3 Samples | Calendar flip (top anchor) | D1 | todo |
@@ -462,6 +462,13 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
   poster, either relabel the sample ("poster while turning") or capture the
   current frame (`AVPlayerItemVideoOutput` on Apple, `PixelCopy` on Android),
   and say which in the caption.
+- **Status note (2026-12-06):** relabelled in `64f6afe`. On Mac Catalyst a
+  turn shows the clip's first frame (captured when Video opens), not the
+  poster and not the playing frame; captures cost 34-43 ms, so no periodic
+  refresh. The caption now says "Turning shows a still frame, not the
+  playing video."; the native `video-still` suite checks the caption and that
+  a drag keeps the stored still while playback advances. iOS and Android are
+  not device-verified. See `docs/validation/d2-2026-12/README.md`.
 
 ### D3 — Performance scene
 
