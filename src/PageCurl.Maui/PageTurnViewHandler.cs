@@ -31,7 +31,11 @@ namespace PageCurl.Maui;
 /// <see cref="GpuFirstPaintTimeout"/> after it was shown. The GPU surface is
 /// SkiaSharp's own GPU view or, when <see cref="PageTurnView.GpuApi"/> resolves
 /// to <see cref="PageGpuApi.Metal"/> on iOS and Mac Catalyst, an
-/// <c>SKMetalView</c> hosted directly (plan item R5).
+/// <c>SKMetalView</c> hosted directly (plan item R5). A Metal surface that
+/// <see cref="PageGpuApi.Auto"/> chose (plan item R6, behind
+/// <see cref="DefaultAutoGpuApi"/>) fails over to SkiaSharp's own GPU view
+/// first, under either backend request; a Metal surface the app asked for
+/// fails like any GPU surface.
 /// </remarks>
 internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformView>, IPageRenderSurfaceHost
 {
@@ -42,9 +46,12 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     internal static TimeSpan GpuFirstPaintTimeout { get; set; } = DefaultGpuFirstPaintTimeout;
 
     /// <summary>
-    /// What <see cref="PageGpuApi.Auto"/> resolves to. OpenGL (SkiaSharp's own
-    /// GPU view) until plan item R6 makes Metal the Apple default after device
-    /// evidence.
+    /// What <see cref="PageGpuApi.Auto"/> resolves to: the switch of plan item
+    /// R6. <see cref="PageGpuApi.Metal"/> makes the Metal surface the default
+    /// on iOS and Mac Catalyst (other platforms have none and keep SkiaSharp's
+    /// view), with SkiaSharp's own GPU view as the first fallback when the
+    /// Metal surface fails. It stays <see cref="PageGpuApi.OpenGL"/> (SkiaSharp's
+    /// own GPU view everywhere) until device evidence opens R6's gate.
     /// </summary>
     internal const PageGpuApi DefaultAutoGpuApi = PageGpuApi.OpenGL;
 
@@ -73,6 +80,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     private IPageRenderSurface? _surface;
     private PageGpuApi? _surfaceGpuApi;
     private bool _gpuFailed;
+    private bool _autoMetalFailed;
     private volatile bool _gpuPainted;
     private bool _watchdogPending;
     private int _watchdogGeneration;
@@ -123,6 +131,13 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     /// <summary>Whether this connection has given up the GPU surface.</summary>
     internal bool GpuFailed => _gpuFailed;
 
+    /// <summary>
+    /// Whether this connection has given up the Metal surface that
+    /// <see cref="PageGpuApi.Auto"/> resolved to; <see cref="PageGpuApi.Auto"/>
+    /// then hosts SkiaSharp's own GPU view until the handler reconnects.
+    /// </summary>
+    internal bool AutoMetalFailed => _autoMetalFailed;
+
     /// <summary>Whether the GPU surface has delivered a frame with a GPU context.</summary>
     internal bool GpuPainted => _gpuPainted;
 
@@ -146,6 +161,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     {
         base.ConnectHandler(platformView);
         _gpuFailed = false;
+        _autoMetalFailed = false;
         _gpuPainted = false;
         _shownSince = 0;
         _lastCanvasSize = default;
@@ -198,15 +214,22 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     };
 
     // The API of a GPU surface created now. Metal where the platform hosts it;
-    // everything else is SkiaSharp's own GPU view.
+    // everything else is SkiaSharp's own GPU view. Auto keeps SkiaSharp's view
+    // once its Metal surface has failed on this connection.
     private PageGpuApi ResolveGpuApi()
     {
         var requested = VirtualView?.GpuApi ?? PageGpuApi.Auto;
-        if (requested == PageGpuApi.Auto) requested = AutoGpuApi;
+        if (requested == PageGpuApi.Auto) requested = _autoMetalFailed ? PageGpuApi.OpenGL : AutoGpuApi;
         return requested == PageGpuApi.Metal && MetalAvailable ? PageGpuApi.Metal : PageGpuApi.OpenGL;
     }
 
     PageGpuApi IPageRenderSurfaceHost.GpuApi => ResolveGpuApi();
+
+    // A Metal surface that Auto chose, not one the app asked for. Its failure
+    // costs only the Metal surface: SkiaSharp's own GPU view, Auto's previous
+    // choice, takes its place, and only that view's failure gives up the GPU.
+    private bool IsAutoMetal(PageGpuApi? api) =>
+        api == PageGpuApi.Metal && VirtualView?.GpuApi == PageGpuApi.Auto && !_autoMetalFailed;
 
     // Hosts the surface the current request resolves to; UI thread.
     // failure: why the GPU was given up, reported with the switch.
@@ -215,7 +238,13 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         if (VirtualView is null || PlatformView is null || MauiContext is null) return;
         var backend = ResolveBackend();
         PageGpuApi? api = backend == PageRenderBackend.Gpu ? ResolveGpuApi() : null;
-        if (_surface?.Backend == backend && _surfaceGpuApi == api) return;
+        if (_surface?.Backend == backend && _surfaceGpuApi == api)
+        {
+            // Only Auto's Metal surface fails without a switch: it could not
+            // be created while SkiaSharp's view, its replacement, was hosted.
+            if (failure is not null) VirtualView.OnRenderBackendActivated(backend, failure);
+            return;
+        }
 
         // The new surface is created first: if a forced backend cannot be
         // created, the error propagates and the current surface stays.
@@ -223,6 +252,12 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         try
         {
             surface = SurfaceFactory(backend, this, MauiContext, VirtualView);
+        }
+        catch (Exception exception) when (IsAutoMetal(api))
+        {
+            // Under either backend request: Auto's GPU API may pick any GPU view.
+            FailAutoMetal("The Metal surface could not be created: " + exception.Message);
+            return;
         }
         catch (Exception exception) when (backend == PageRenderBackend.Gpu
             && VirtualView.RenderBackend == PageRenderBackend.Auto)
@@ -333,6 +368,21 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     private void FailGpu(string reason)
     {
         if (VirtualView is null || _gpuFailed || _surface?.Backend != PageRenderBackend.Gpu) return;
+        if (IsAutoMetal(_surfaceGpuApi))
+        {
+            try
+            {
+                FailAutoMetal(reason);
+                return;
+            }
+            catch (Exception exception) when (VirtualView.RenderBackend == PageRenderBackend.Gpu)
+            {
+                // A forced GPU keeps the failed surface when SkiaSharp's view
+                // cannot be created either; this runs outside any caller.
+                reason += " SkiaSharp's GPU view could not be created: " + exception.Message;
+            }
+        }
+
         _gpuFailed = true;
         if (VirtualView.RenderBackend == PageRenderBackend.Auto)
         {
@@ -342,6 +392,17 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         {
             VirtualView.OnRenderBackendActivated(PageRenderBackend.Gpu, reason);
         }
+    }
+
+    // Gives up Auto's Metal surface for this connection: Auto resolves to
+    // SkiaSharp's own GPU view until the handler reconnects (plan item R6).
+    // A hosted Metal surface that failed is replaced, and its replacement gets
+    // its own first-paint watch. UI thread.
+    private void FailAutoMetal(string reason)
+    {
+        _autoMetalFailed = true;
+        if (_surfaceGpuApi == PageGpuApi.Metal) _gpuPainted = false;
+        UpdateSurface(reason);
     }
 
     // Before the first GPU frame, every paint request, visibility change and
