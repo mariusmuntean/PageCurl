@@ -50,9 +50,13 @@ curl renderer without waiting for a new capture. After completion or
 cancellation, it returns to live content.
 
 `RefreshSnapshotAsync()` lets applications refresh dynamic content while idle.
-The video demo refreshes its cached preview on a low-frequency idle timer. If a
-platform cannot capture the video layer, the application supplies a poster view
-or image. The curl never blocks on video decoding or screen capture.
+The video demo has no refresh timer: its page is captured when Video opens
+(and on layout changes or Refresh snapshot), so a turn shows that still, not
+the playing video, and its caption says so (plan item D2). A capture costs
+35-43 ms on the UI thread on an M1 Pro Mac, too much for a periodic refresh.
+If a platform cannot capture the video layer, the application supplies a
+poster view or image. The curl never blocks on video decoding or screen
+capture.
 
 Interactive page content remains usable. Composite controls start page gestures
 from edge/corner activation strips; the center stays available to child views.

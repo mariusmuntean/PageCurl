@@ -4,6 +4,10 @@ namespace PageCurl.Demo.Views;
 
 internal sealed class VideoPosterPageView : ContentView, IDisposable
 {
+    // Plan item D2: a turn draws the page's last snapshot, a still image, not
+    // the playing video (docs/validation/d2-2026-12).
+    internal const string TurnNote = "Turning shows a still frame, not the playing video.";
+
     private readonly MediaElement? _media;
 
     public VideoPosterPageView()
@@ -77,6 +81,13 @@ internal sealed class VideoPosterPageView : ContentView, IDisposable
                         FontSize = 13,
                         TextColor = Color.FromArgb("#1C211F"),
                     },
+                    new Label
+                    {
+                        Text = TurnNote,
+                        IsVisible = !usesPosterFallback,
+                        FontSize = 12,
+                        TextColor = Color.FromArgb("#4A514D"),
+                    },
                 },
             },
         };
@@ -89,7 +100,9 @@ internal sealed class VideoPosterPageView : ContentView, IDisposable
 
         layers.Children.Add(caption);
         Content = layers;
-        SemanticProperties.SetDescription(this, "Looping Big Buck Bunny excerpt with a still-image fallback");
+        SemanticProperties.SetDescription(this, usesPosterFallback
+            ? "Looping Big Buck Bunny excerpt with a still-image fallback"
+            : "Looping Big Buck Bunny excerpt with a still-image fallback. " + TurnNote);
     }
 
     public void Dispose()

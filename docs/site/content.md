@@ -48,9 +48,11 @@ that event.
 
 ## Video
 
-A native video layer may not appear in a page snapshot. Keep a poster view
-beneath the player, or supply a poster as the curl content. The sample uses a
-bundled clip and still image; the library itself has no media-player dependency.
+A turn draws the page's last snapshot, so video stops at a still frame while
+the page curls. Depending on the platform, the snapshot holds a video frame
+or nothing from the native video layer. Keep a poster view beneath the player,
+or supply a poster as the curl content. The sample uses a bundled clip and
+still image; the library itself has no media-player dependency.
 
 ## Interaction settings
 

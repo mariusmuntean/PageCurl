@@ -86,7 +86,12 @@ evidence can show that the Metal view never needs it.
 The demo initializes CommunityToolkit `MediaElement` on iOS and Mac Catalyst,
 and on Android API 26 or newer. Its local H.264 clip has a still image beneath
 the native video layer so page snapshots and playback failures do not produce
-an empty page.
+an empty page. A turn shows the page's last snapshot, not the playing video.
+On Mac Catalyst the snapshot taken when Video opens holds the clip's first
+frame, and Refresh snapshot captures the playing frame before the first turn;
+after a turn, captures kept the pre-turn frame for at least 3 s of playback.
+iOS and Android captures of the video layer are not verified on a device (plan
+item D2).
 
 A physical iOS build requires the demo `ApplicationId` to match a development
 provisioning profile from the selected Apple team. The repository uses

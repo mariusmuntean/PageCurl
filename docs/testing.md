@@ -325,6 +325,11 @@ physical footprint at launch and after every scene has opened
 (`SCENE_FOOTPRINT`), and the first open of each scene from Single
 (`FIRST_OPEN`), for reference.
 
+The `video-still` suite (plan item D2, about 1 s) opens Content → Video and
+checks what its caption claims: the caption states that a turn shows a still
+frame, and during a drag, while playback advances by more than 0.3 s, the curl
+keeps drawing the stored snapshot.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or
