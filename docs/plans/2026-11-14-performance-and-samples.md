@@ -39,7 +39,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | done 24c89e6 (not device-verified) |
 | R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified) |
 | R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified) |
-| R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | todo — **Gate** |
+| R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate** |
 | R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | todo |
 | D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | todo (independent of G/R) |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | todo |
