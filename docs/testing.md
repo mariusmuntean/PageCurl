@@ -320,11 +320,14 @@ actual release-to-request delay. Queue/handler latency must stay below 150 ms;
 next dispatch and the visible Single scene's first paint must stay below 250 ms.
 Destination snapshot readiness is recorded separately. Tests also prohibit idle
 cancellation redraws and rebuilding unchanged Backside content.
-Known intermittent failure (unchanged, 2026-12-05): the rapid-switch ordering
-check ("automatic capture blocked scene dispatch") uses `Task.Delay(1)` as its
-next-dispatch probe. If .NET timer delivery is late by about 15 ms, the
-library's own 16 ms coalescing timer is serviced first and its capture runs
-before the probe is posted, although the capture still waits the full delay.
+The rapid-switch ordering check ("automatic capture blocked scene dispatch")
+probes the first UI dispatch at least 1 ms after the switch handler returns by
+yielding on the UI queue (2026-12-06). Its earlier `Task.Delay(1)` probe
+failed intermittently on CI: when .NET timer delivery was late by about 15 ms,
+the library's own 16 ms coalescing timer was serviced first and its capture ran
+before the probe, although the capture still waited the full delay. The
+yielding probe depends only on UI-queue order; removing the library's delay
+still fails 12 of the 16 checks.
 See the [rapid scene switching record](validation/scene-switch-performance-2026-10-06/README.md#follow-up-intermittent-ordering-failure-2026-12-05).
 
 Five live-counter inputs must produce one capture of the latest value. Exact

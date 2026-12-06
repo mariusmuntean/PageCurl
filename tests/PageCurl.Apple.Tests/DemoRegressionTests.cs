@@ -516,7 +516,7 @@ internal static class DemoRegressionTests
                 var watch = Stopwatch.StartNew();
                 ((IButtonController)page.FindByName<Button>($"{destination}SceneButton")).SendClicked();
                 var handler = watch.Elapsed.TotalMilliseconds;
-                await Task.Delay(1);
+                await FirstDispatchAfterAsync(watch, handler + 1);
                 var dispatch = watch.Elapsed.TotalMilliseconds;
                 results.Add($"RAPID_SWITCH {source}->{destination} delay_ms={delay} handler_ms={handler:F1} dispatcher_ms={dispatch:F1} captures={captures.Count - count} capture_ms={captures.TotalMilliseconds - captureTime:F1}");
                 results.Add(captures.Count == count
@@ -527,6 +527,20 @@ internal static class DemoRegressionTests
             }
         }
         results.Add("PASS rapid scene switches cancel every outgoing turn");
+    }
+
+    // Probe for the first UI dispatch at least 1 ms after the switch handler
+    // returned. Each yield is queued on the UI thread behind work already
+    // posted there, including continuations the switch scheduled, so the
+    // probe's position follows UI-queue order alone. A Task.Delay(1) probe
+    // also depends on .NET timer delivery: when the timer thread wakes late,
+    // the probe's timer and the library's 16 ms timer are due in one pass,
+    // the newer one (the library's) is fired first, and its capture is
+    // posted ahead of the probe.
+    private static async Task FirstDispatchAfterAsync(Stopwatch watch, double milliseconds)
+    {
+        do await Task.Yield();
+        while (watch.Elapsed.TotalMilliseconds < milliseconds);
     }
 
     private sealed class FailingSnapshotter : IPageContentSnapshotter
