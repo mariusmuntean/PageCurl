@@ -89,15 +89,18 @@ public sealed class FixturePage : ContentPage
             var window = Window!;
             _results.Add($"SUITE_TIME snapshots elapsed_ms={fixtureTime.ElapsedMilliseconds}");
             await Suite("mesh", () => { NativeMeshTests.Run(_results); return Task.CompletedTask; });
+            // Timing-sensitive suites run before the native video suites
+            // (window-lifecycle, interactive-refresh) and the long GL/Metal
+            // suites, whose teardown work otherwise overlaps the next suite.
+            await Suite("texture-upload", () => TextureUploadTests.RunAsync(window, _results));
             await Suite("resize", () => DemoResizeTests.RunAsync(window, _results));
-            await Suite("window-lifecycle", () => DemoWindowLifecycleTests.RunAsync(window, _results));
-            await Suite("interactive-refresh", () => InteractiveRefreshTests.RunAsync(window, _results));
             await Suite("scene-switch-timing", () => SceneSwitchTimingTests.RunAsync(window, _results));
             await Suite("demo-regression", () => DemoRegressionTests.RunAsync(window, _results));
-            await Suite("performance-overlay", () => PerformanceOverlayTests.RunAsync(window, _results));
-            await Suite("texture-upload", () => TextureUploadTests.RunAsync(window, _results));
             await Suite("frame-clock", () => FrameClockNativeTests.RunAsync(window, _results));
             await Suite("snapshot-capture", () => SnapshotCaptureTests.RunAsync(window, _results));
+            await Suite("window-lifecycle", () => DemoWindowLifecycleTests.RunAsync(window, _results));
+            await Suite("interactive-refresh", () => InteractiveRefreshTests.RunAsync(window, _results));
+            await Suite("performance-overlay", () => PerformanceOverlayTests.RunAsync(window, _results));
             await Suite("render-backend", () => RenderBackendNativeTests.RunAsync(window, _results));
             await Suite("metal-backend", () => MetalBackendNativeTests.RunAsync(window, _results));
             await Suite("reader-example", () => ReaderExampleTests.RunAsync(window, _results));
