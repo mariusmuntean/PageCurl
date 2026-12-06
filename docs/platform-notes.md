@@ -35,6 +35,16 @@ resolution and idle pages at full resolution. Apple OpenGL deprecation, GPU
 driver differences, large textures, high-DPI mesh cost, and device thermal
 behavior remain platform risks that require measurement.
 
+With the PageCurl handler, `PageTurnView.GpuApi = Metal` opts a view into
+SkiaSharp's `SKMetalView` on iOS and Mac Catalyst instead of SkiaSharp's
+default GPU view (plan item R5). On iOS this replaces the deprecated OpenGL ES
+`GLKView`; on Mac Catalyst SkiaSharp's default view is already a Metal view,
+and the difference is that the PageCurl handler hosts and drives the
+`SKMetalView` itself. The Metal view draws on demand and, while a turn
+settles, once per display-clock tick. Android and Windows ignore the request.
+`Auto` keeps SkiaSharp's default view until device numbers justify making
+Metal the Apple default (plan item R6).
+
 Turns settle on a display-synchronized clock: `CADisplayLink` on iOS and Mac
 Catalyst, `Choreographer` on Android and `CompositionTarget.Rendering` on
 Windows, created per turn and released when the turn settles or the handler
@@ -51,6 +61,9 @@ The iOS simulator can reject the first on-demand GL draw while its native
 window is still becoming active. `PageTurnView` schedules one generation-
 guarded retry after handler attachment. This recovers an idle page without a
 permanent render loop or a callback that can outlive a disconnected handler.
+The retry also runs for the Metal surface: `SKMetalView` skips a draw when
+its layer has no drawable, the retry costs one idle frame, and only device
+evidence can show that the Metal view never needs it.
 
 The demo initializes CommunityToolkit `MediaElement` on iOS and Mac Catalyst,
 and on Android API 26 or newer. Its local H.264 clip has a still image beneath

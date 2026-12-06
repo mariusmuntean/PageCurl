@@ -121,6 +121,21 @@ explicit tessellation options honored, and motion frames that are exact two by
 two replicas within 12 levels mean difference of the full frame (a two pixel
 shift fails), odd sizes fully covered, and warmed frames that allocate only
 the vertex wrappers (idle frames nothing).
+Metal checks (plan item R5) mark the handler as able to host a Metal surface
+and record what a fake factory is asked to create. `GpuApi` defaults to `Auto`
+(also through the wrappers), undefined values are rejected, `Auto` resolves to
+`OpenGL` (SkiaSharp's own GPU view; the internal switch `AutoGpuApi` defaults
+to `OpenGL`), the neutral target reports no Metal surface, and without the
+handler a request changes nothing. Through the handler, `Metal` creates a new
+surface at runtime before releasing the old one, a repeated or equivalent
+request creates nothing, the software backend ignores the API until it returns
+to the GPU, platforms without Metal host SkiaSharp's view, and the internal
+switch makes `Auto` resolve to Metal. Metal frames, touches, invalidation and
+option changes take the view's paths, and late frames from a replaced Metal
+surface are ignored. A Metal surface that cannot be created makes `Auto` fall
+back to the raster canvas (also on a runtime switch from a working GL surface)
+and a forced `Gpu` throw and keep the current surface. The watchdog falls back
+for a silent Metal surface, and teardown disposes it and keeps caller images.
 
 Allocation checks in the MAUI runner measure inside `AllocationWindow`: a
 blocking collection first, then a no-GC region, because
@@ -271,6 +286,26 @@ the runner's 120 s bound. `PAGECURL_FIXTURE_USE_PAGECURL=1` registers
 `UsePageCurl()` for the whole fixture, so every suite, demo scenes included,
 runs through the PageCurl handler on the GPU.
 
+Metal probes (plan item R5) attach the handler to a view with
+`GpuApi = Metal`. It must host the PageCurl `SKMetalView` filling the
+container, paint with a Metal `GRContext`, forward context and canvas size,
+upload the R1 copies and draw on demand with its touch recognizer attached
+(the first-frame latency after attachment is logged). A programmatic turn
+must paint more than 10 frames on the display clock (the renderer's largest
+per-frame allocation is logged); touches through the recognizer's delivery
+path, in points converted to pixels, must drive a drag to a committed turn;
+`IgnorePixelScaling` must report point-sized frames over pixel-sized raw
+frames and back; `HasRenderLoop` must start and stop MTKView's loop; and once
+the 1.5 s recovery retry has run, the idle view must paint nothing for 250 ms.
+`GpuApi` must switch at runtime to SkiaSharp's GPU view (releasing the Metal
+view and its recognizer) and back, and teardown must empty the container and
+keep caller images. `PAGECURL_PERF_R5_ROUNDS=<n>` adds `n` timed rounds of
+turns of a 1170 by 1560 pixel page through SkiaSharp's GPU view and the Metal
+surface (paint time, frames, frame interval, allocation), logged as
+`PERF_R5`. `PAGECURL_FIXTURE_METAL=1` registers `UsePageCurl()` and resolves
+`GpuApi.Auto` to Metal for the whole fixture, so every suite runs on the
+Metal surface, and adds one check that `Auto` hosts it.
+
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.
 Video paused before handler attachment must remain paused after native loading,
@@ -386,6 +421,14 @@ compact/wide layouts, rotation, reduced motion, background/foreground, live
 controls, local video/poster fallback, failure and repeated image replacement.
 AX counters cannot establish pixel quality; visual changes need a reproducible
 scenario or before/after evidence.
+
+The demo reads two launch variables for evidence runs (on a simulator, set
+them with the `SIMCTL_CHILD_` prefix before `tools/ios-smoke.sh` or
+`xcrun simctl launch`): `PAGECURL_DEMO_GPU_API=Metal` or `OpenGL` starts with
+the performance overlay on and that GPU view, so screenshots show the backend
+line, and `PAGECURL_DEMO_SCRIPTED_TURNS=<n>` also runs `n` scripted turns on
+the first page and prints the overlay and run report to standard output
+(`PAGECURL_DEMO_RUN ...`).
 
 The iOS smoke records drags and extracts an active-gesture frame to expose
 missing stationary pages, blank backs or underside bands. It terminates its app,

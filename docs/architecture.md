@@ -152,6 +152,31 @@ drawn at full resolution. Bilinear upscaling cost more on the CPU than the
 smaller frame saved. The owned surface is released on teardown and when the
 view returns to the GPU; caller images are never disposed.
 
+The GPU surface's graphics API (plan item R5) is a separate, additive
+selection: `PageTurnView.GpuApi` (`Auto`, `OpenGL`, `Metal`), read by the same
+handler while the view draws on the GPU. `Auto` resolves to `OpenGL`, which
+means SkiaSharp's own GPU view through its `SKGLView` handler (on Mac Catalyst
+SkiaSharp's view already draws with Metal). `Metal` makes the handler host
+SkiaSharp's `SKMetalView` directly on iOS and Mac Catalyst
+(`PageMetalSurface`); other platforms keep SkiaSharp's view. The Metal view
+draws on demand (`Paused` with `EnableSetNeedsDisplay`): every invalidation,
+including each tick of the display-synchronized clock while a turn settles,
+marks it for the next display pass, so idle views run no loop;
+`HasRenderLoop` maps to MTKView's own loop. Its frames and touches take the
+paths of SkiaSharp's MAUI views (the same event arguments, `IgnorePixelScaling`
+on a scaled canvas, touches in pixels, unhandled presses ignored); the touch
+recognizer re-implements SkiaSharp's internal Apple touch handler. The view
+creates and owns its `GRContext`, as SkiaSharp's Metal view does. Changing
+`GpuApi` at runtime replaces the surface like a backend change. `Auto`'s
+fallback triggers and the watchdog cover the Metal surface, a GPU failure on
+either API ends on the raster canvas for that connection, and a forced `Gpu`
+backend throws when the Metal view cannot be created. The internal
+`PageTurnViewHandler.AutoGpuApi` (default `OpenGL`) is the switch for plan
+item R6; the native fixture sets it to run every view on Metal. The 1.5 s
+surface-recovery retry stays for Metal: `SKMetalView` also skips a draw when
+no drawable is available, the retry costs one idle frame, and its removal
+needs device evidence.
+
 The core contains no MAUI, SkiaSharp, dispatcher, or device dependency. A
 future renderer can consume the same pose and mesh without changing gesture or
 navigation semantics.

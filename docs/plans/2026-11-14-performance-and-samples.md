@@ -377,6 +377,15 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   1.5 s iOS surface-recovery retry is still needed for Metal (keep it for GL).
 - **Accept:** iOS and Mac Catalyst builds; native fixture passes with Metal
   forced; `tools/ios-smoke.sh` evidence; goldens unaffected (they run on CPU).
+- **Status note (2026-12-06):** implemented in `8bc2a7a` (API, Metal
+  surface, neutral tests, package consumers) and `ef482c2` (demo switch,
+  native fixture). The option is `PageTurnView.GpuApi` (`Auto`, `OpenGL`,
+  `Metal`), separate from `RenderBackend`, so `Auto`'s CPU fallback covers
+  either GPU view and R6's opt-back is `GpuApi = OpenGL`. `Auto` resolves to
+  `OpenGL` (internal `PageTurnViewHandler.AutoGpuApi`, R6's switch). On Mac
+  Catalyst SkiaSharp's own view is already Metal, so "Metal vs GL" exists
+  only on iOS. The 1.5 s retry stays for Metal pending device evidence. Not
+  device-verified. See `docs/validation/r5-2026-12/README.md`.
 
 ### R6 — Metal as the Apple default — Gate
 
