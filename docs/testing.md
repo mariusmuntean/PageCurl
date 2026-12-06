@@ -359,7 +359,7 @@ timeout (shortened to 0.6 s in the fixture; the neutral checks cover the 3 s
 default) while a hidden one is kept. `PAGECURL_PERF_R4_ROUNDS=<n>` adds `n`
 timed rounds of GPU, half-resolution and full-resolution software turns of a
 1170 by 1560 pixel page, logged as `PERF_R4`; hosted runs skip it to stay within
-the runner's 120 s bound. `PAGECURL_FIXTURE_USE_PAGECURL=1` registers
+the runner's 180 s bound. `PAGECURL_FIXTURE_USE_PAGECURL=1` registers
 `UsePageCurl()` for the whole fixture, so every suite, demo scenes included,
 runs through the PageCurl handler on the GPU.
 
@@ -442,6 +442,9 @@ reject timeout, missing/partial output and contradictory exit/result cases.
 `PAGECURL_TEST_OUTPUT` selects the fixture log; a native build alone does not run
 its assertions. CI runs Core, isolated consumption and driver/replay tests on
 Linux, plus neutral MAUI and native assertions on macOS, retaining failure logs.
+Verify runs on every push, pull request and manual dispatch; a newer run for the
+same ref cancels the one still in progress, except on `master`, whose runs are
+never cancelled.
 The native host runs in Release with the demo's XAML source generation so timing
 checks exercise the shipping configuration. The fixture logs each suite's wall
 time (`SUITE_TIME`) and its own timer lateness at start and end

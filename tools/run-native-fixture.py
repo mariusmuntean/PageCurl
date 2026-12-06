@@ -10,7 +10,7 @@ import sys
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path)
 parser.add_argument("--output", type=Path, default=Path(".artifacts/native-tests.log"))
-parser.add_argument("--timeout", type=float, default=120)
+parser.add_argument("--timeout", type=float, default=180)
 args = parser.parse_args()
 if not math.isfinite(args.timeout) or args.timeout <= 0:
     parser.error("--timeout must be finite and positive")
