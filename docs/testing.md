@@ -345,7 +345,17 @@ reject timeout, missing/partial output and contradictory exit/result cases.
 its assertions. CI runs Core, isolated consumption and driver/replay tests on
 Linux, plus neutral MAUI and native assertions on macOS, retaining failure logs.
 The native host runs in Release with the demo's XAML source generation so timing
-checks exercise the shipping configuration. Microsoft also recommends
+checks exercise the shipping configuration. The fixture logs each suite's wall
+time (`SUITE_TIME`) and its own timer lateness at start and end
+(`FIXTURE_TIMERS`); CI also retains `runner-load.log`, the runner's load
+average and busiest processes every 2 s. Hosted runners have 3 vCPUs and
+start the step with system daemons busy (load average 34-49 on 2026-12-06).
+The fixture turns off AVKit frame analysis and Now Playing updates for its
+video players: frame analysis kept mediaanalysisd at 26-32 % during the
+scene-switch timing checks; with it off, mediaanalysisd no longer appears.
+siriactionsd and BackgroundShortcutRunner still run briefly at launch and
+after the video suites. Remaining timing failures on CI should be read
+against `runner-load.log`. Microsoft also recommends
 [Release builds for profiling](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/profiling?view=net-maui-10.0).
 
 ## Performance benchmarks
