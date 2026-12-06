@@ -22,6 +22,13 @@ public partial class MainPage : ContentPage
         PageAnchor.BottomLeft,
     };
     private static readonly float[] RatioValues = { 0f, 0.68f, 0.75f, 1f };
+    private static readonly PageMeshTessellation[] MeshValues =
+        { PageMeshTessellation.Auto, PageMeshTessellation.Grid, PageMeshTessellation.Adaptive };
+    private static readonly PageRenderBackend[] BackendValues =
+        { PageRenderBackend.Auto, PageRenderBackend.Gpu, PageRenderBackend.Software };
+    private static readonly PageGpuApi[] GpuApiValues = { PageGpuApi.Auto, PageGpuApi.OpenGL, PageGpuApi.Metal };
+    private static readonly PageLightingQuality[] LightingValues =
+        { PageLightingQuality.Auto, PageLightingQuality.Vertex, PageLightingQuality.Shader };
 
     private static readonly int PageCount = DemoPageCopy.Pages.Count;
 
@@ -30,6 +37,7 @@ public partial class MainPage : ContentPage
         [ShowcaseScene.Single] = new(PageCount),
         [ShowcaseScene.Content] = new(PageCount),
         [ShowcaseScene.Backside] = new(PageCount),
+        [ShowcaseScene.Benchmark] = new(PageCount),
     };
     private readonly PageSpreadNavigationState _spreadNavigation = new(PageCount);
     private readonly PageTurnHaptics _haptics = new();
@@ -53,6 +61,15 @@ public partial class MainPage : ContentPage
     private (int Lifecycle, int Scene)? _interactiveRefreshEpoch;
     private Task? _interactiveRefreshTask;
 
+    // The Benchmark scene's renderer (plan item D3), created on first open
+    // so the other scenes keep their surfaces and settings. Its mesh is fixed
+    // when a view is created, so a mesh change replaces the view.
+    private PageTurnView? _benchmarkView;
+    private PageMeshTessellation _benchmarkTessellation;
+    private PageRenderBackend _benchmarkBackend;
+    private PageGpuApi _benchmarkGpuApi;
+    private PageLightingQuality _benchmarkLighting;
+
     public MainPage()
     {
         InitializeComponent();
@@ -65,8 +82,17 @@ public partial class MainPage : ContentPage
         {
             "Use content (3:4)", "Paperback (0.68)", "Classic (3:4)", "Square (1:1)",
         };
+        BenchmarkMeshPicker.ItemsSource = new[] { "Automatic", "Grid", "Adaptive" };
+        BenchmarkBackendPicker.ItemsSource = new[] { "Automatic", "Graphics card only", "CPU" };
+        BenchmarkGpuApiPicker.ItemsSource = new[] { "Automatic", "OpenGL", "Metal" };
+        BenchmarkLightingPicker.ItemsSource = new[] { "Automatic", "Per vertex", "Highlight and shadows" };
+        BenchmarkGpuApiOption.IsVisible = PerformanceMonitor.MetalAvailable;
         AnchorPicker.SelectedIndex = 0;
         RatioPicker.SelectedIndex = 2;
+        BenchmarkMeshPicker.SelectedIndex = 0;
+        BenchmarkBackendPicker.SelectedIndex = 0;
+        BenchmarkGpuApiPicker.SelectedIndex = 0;
+        BenchmarkLightingPicker.SelectedIndex = 0;
         HapticsSwitch.IsToggled = PageTurnHaptics.IsMobilePlatform;
         _haptics.Enabled = HapticsSwitch.IsToggled;
         SizeChanged += OnPageSizeChanged;
@@ -86,8 +112,18 @@ public partial class MainPage : ContentPage
     // performance overlay and that GPU view (Auto: the library's choice);
     // PAGECURL_DEMO_SCRIPTED_TURNS=<n> also runs n scripted turns on the first
     // page and prints the report.
+    // PAGECURL_DEMO_SCENE=Benchmark opens the Benchmark scene instead and
+    // applies PAGECURL_DEMO_MESH, PAGECURL_DEMO_BACKEND, PAGECURL_DEMO_GPU_API
+    // and PAGECURL_DEMO_LIGHTING to its pickers (plan item D3); the scripted
+    // turns then run there.
     private void ApplyLaunchEnvironment()
     {
+        if (string.Equals(Environment.GetEnvironmentVariable("PAGECURL_DEMO_SCENE"), nameof(ShowcaseScene.Benchmark), StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyBenchmarkLaunchEnvironment();
+            return;
+        }
+
         if (Enum.TryParse<PageGpuApi>(Environment.GetEnvironmentVariable("PAGECURL_DEMO_GPU_API"), ignoreCase: true, out var api)
             && Enum.IsDefined(api))
         {
@@ -115,6 +151,26 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private void ApplyBenchmarkLaunchEnvironment()
+    {
+        SelectLaunchValue(BenchmarkMeshPicker, MeshValues, "PAGECURL_DEMO_MESH");
+        SelectLaunchValue(BenchmarkBackendPicker, BackendValues, "PAGECURL_DEMO_BACKEND");
+        if (PerformanceMonitor.MetalAvailable) SelectLaunchValue(BenchmarkGpuApiPicker, GpuApiValues, "PAGECURL_DEMO_GPU_API");
+        SelectLaunchValue(BenchmarkLightingPicker, LightingValues, "PAGECURL_DEMO_LIGHTING");
+        SelectScene(ShowcaseScene.Benchmark);
+        if (int.TryParse(Environment.GetEnvironmentVariable("PAGECURL_DEMO_SCRIPTED_TURNS"), NumberStyles.None, CultureInfo.InvariantCulture, out var turns)
+            && turns > 0)
+        {
+            _launchScriptedTurns = turns;
+        }
+
+        static void SelectLaunchValue<T>(Picker picker, T[] values, string variable) where T : struct, Enum
+        {
+            if (Enum.TryParse<T>(Environment.GetEnvironmentVariable(variable), ignoreCase: true, out var value) && Enum.IsDefined(value))
+                picker.SelectedIndex = Array.IndexOf(values, value);
+        }
+    }
+
     protected override void OnAppearing()
     {
         base.OnAppearing();
@@ -124,7 +180,7 @@ public partial class MainPage : ContentPage
         EnsureResources();
         UpdateResponsiveLayout(Width);
         UpdateActiveSceneContent();
-        if (PerformanceSwitch.IsToggled) _performance.Start(Dispatcher, ActiveRenderer);
+        if (PerformanceOverlayShown) _performance.Start(Dispatcher, ActiveRenderer);
         if (_launchScriptedTurns > 0)
         {
             var turns = _launchScriptedTurns;
@@ -205,9 +261,13 @@ public partial class MainPage : ContentPage
         SpreadPageView.IsVisible = scene == ShowcaseScene.Spread;
         ContentPageView.IsVisible = scene == ShowcaseScene.Content;
         BacksidePageView.IsVisible = scene == ShowcaseScene.Backside;
-        _performance.Attach(ActiveRenderer);
+        if (scene == ShowcaseScene.Benchmark) EnsureBenchmarkView();
+        if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
+        UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
         BacksideOptions.IsVisible = scene == ShowcaseScene.Backside;
+        BenchmarkOptions.IsVisible = scene == ShowcaseScene.Benchmark;
+        PerformanceSwitchGroup.IsVisible = scene != ShowcaseScene.Benchmark;
         AnchorOptions.IsVisible = scene is not ShowcaseScene.Spread;
         SceneTitleLabel.Text = scene switch
         {
@@ -215,6 +275,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => "Open spread",
             ShowcaseScene.Content => "Live content",
             ShowcaseScene.Backside => "Page back",
+            ShowcaseScene.Benchmark => "Benchmark",
             _ => "Page curl",
         };
         OptionsTitleLabel.Text = scene switch
@@ -222,6 +283,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Content => "Content options",
             ShowcaseScene.Backside => "Page back options",
             ShowcaseScene.Spread => "Spread options",
+            ShowcaseScene.Benchmark => "Benchmark options",
             _ => "Page options",
         };
         PageHintLabel.Text = scene switch
@@ -229,6 +291,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => "Drag the outer edge of either page.",
             ShowcaseScene.Content => "Use the live view, then curl from its edge.",
             ShowcaseScene.Backside => "Curl far enough to inspect the underside.",
+            ShowcaseScene.Benchmark => "Turn pages and watch the frame times.",
             _ => "Drag from any free edge or corner.",
         };
         DetailLabel.Text = scene switch
@@ -236,6 +299,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => "Turn the right page forward or the left page backward.",
             ShowcaseScene.Content => "Choose Image, View or Video in Options.",
             ShowcaseScene.Backside => "Choose Page, Mirror or Color to compare reverse sides.",
+            ShowcaseScene.Benchmark => "Choose the mesh, drawing and lighting in Options, then turn 20 pages.",
             _ => "The page follows the pointer without stretching.",
         };
 
@@ -267,6 +331,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => SpreadPageView.TryTurnBackward(),
             ShowcaseScene.Content => ContentPageView.TryTurn(direction),
             ShowcaseScene.Backside => BacksidePageView.TryTurn(direction),
+            ShowcaseScene.Benchmark => EnsureBenchmarkView().TryTurn(direction),
             _ => false,
         };
         if (!started)
@@ -283,12 +348,33 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Spread => SpreadPageView.Overlay,
         ShowcaseScene.Content => ContentPageView.Renderer,
         ShowcaseScene.Backside => BacksidePageView.Renderer,
+        ShowcaseScene.Benchmark => EnsureBenchmarkView(),
         _ => SinglePageView,
     };
 
+    /// <summary>The Benchmark scene's renderer, or null before the scene first opens.</summary>
+    internal PageTurnView? BenchmarkPageView => _benchmarkView;
+
+    // The overlay shows while its switch is on, and always in the Benchmark scene.
+    private bool PerformanceOverlayShown => PerformanceSwitch.IsToggled || _scene == ShowcaseScene.Benchmark;
+
+    private void UpdatePerformanceOverlayVisibility()
+    {
+        var shown = PerformanceOverlayShown;
+        PerformanceOverlay.IsVisible = shown;
+        if (!shown)
+        {
+            _performance.Stop();
+            return;
+        }
+
+        if (_pageActive) _performance.Start(Dispatcher, ActiveRenderer);
+        UpdatePerformanceOverlay();
+    }
+
     private void OnPerformanceToggled(object? sender, ToggledEventArgs e)
     {
-        PerformanceOverlay.IsVisible = e.Value;
+        PerformanceOverlay.IsVisible = PerformanceOverlayShown;
         ScriptedTurnsButton.IsVisible = e.Value;
         SoftwareRenderingOption.IsVisible = e.Value;
         MetalRenderingOption.IsVisible = e.Value && PerformanceMonitor.MetalAvailable;
@@ -301,13 +387,13 @@ public partial class MainPage : ContentPage
             MetalRenderingSwitch.IsToggled = false;
             ShaderLightingSwitch.IsToggled = false;
             if (SinglePageView.GpuApi != PageGpuApi.Auto) ApplyGpuApi(PageGpuApi.Auto);
-            _performance.Stop();
-            return;
+        }
+        else
+        {
+            PerformanceRunLabel.IsVisible = false;
         }
 
-        PerformanceRunLabel.IsVisible = false;
-        if (_pageActive) _performance.Start(Dispatcher, ActiveRenderer);
-        UpdatePerformanceOverlay();
+        UpdatePerformanceOverlayVisibility();
     }
 
     // Every scene's renderer: Auto (GPU, CPU fallback) or forced CPU drawing.
@@ -353,6 +439,97 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
+    // Benchmark scene (plan item D3): each picker applies to its own
+    // renderer only; the other scenes keep the overlay switches above.
+    private void OnBenchmarkMeshChanged(object? sender, EventArgs e)
+    {
+        if (BenchmarkMeshPicker.SelectedIndex < 0) return;
+        var tessellation = MeshValues[BenchmarkMeshPicker.SelectedIndex];
+        if (tessellation == _benchmarkTessellation) return;
+        _benchmarkTessellation = tessellation;
+        ReplaceBenchmarkView();
+    }
+
+    private void OnBenchmarkBackendChanged(object? sender, EventArgs e)
+    {
+        if (BenchmarkBackendPicker.SelectedIndex < 0) return;
+        _benchmarkBackend = BackendValues[BenchmarkBackendPicker.SelectedIndex];
+        if (_benchmarkView is null) return;
+        _benchmarkView.RenderBackend = _benchmarkBackend;
+        _performance.Reset();
+    }
+
+    private void OnBenchmarkGpuApiChanged(object? sender, EventArgs e)
+    {
+        if (BenchmarkGpuApiPicker.SelectedIndex < 0) return;
+        _benchmarkGpuApi = GpuApiValues[BenchmarkGpuApiPicker.SelectedIndex];
+        if (_benchmarkView is null) return;
+        _benchmarkView.GpuApi = _benchmarkGpuApi;
+        _performance.Reset();
+    }
+
+    private void OnBenchmarkLightingChanged(object? sender, EventArgs e)
+    {
+        if (BenchmarkLightingPicker.SelectedIndex < 0) return;
+        _benchmarkLighting = LightingValues[BenchmarkLightingPicker.SelectedIndex];
+        if (_benchmarkView is null) return;
+        _benchmarkView.LightingQuality = _benchmarkLighting;
+        _performance.Reset();
+    }
+
+    private PageTurnView EnsureBenchmarkView()
+    {
+        if (_benchmarkView is not null) return _benchmarkView;
+        var view = new PageTurnView(new PageCurlOptions { Tessellation = _benchmarkTessellation })
+        {
+            IsVisible = _scene == ShowcaseScene.Benchmark,
+            ContentScale = SinglePageView.ContentScale,
+            LockedAnchor = SinglePageView.LockedAnchor,
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            PageAspectRatio = SinglePageView.PageAspectRatio,
+            ReduceMotion = SinglePageView.ReduceMotion,
+            RenderBackend = _benchmarkBackend,
+            GpuApi = _benchmarkGpuApi,
+            LightingQuality = _benchmarkLighting,
+        };
+        if (Application.Current?.Resources is { } resources
+            && resources.TryGetValue("StageLight", out var light) && light is Color lightColor
+            && resources.TryGetValue("StageDark", out var dark) && dark is Color darkColor)
+        {
+            view.SetAppThemeColor(PageTurnView.SurfaceColorProperty, lightColor, darkColor);
+        }
+
+        SemanticProperties.SetDescription(view, "Benchmark page. Drag any free edge or corner.");
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        StageHost.Children.Insert(StageHost.Children.IndexOf(PerformanceOverlay), view);
+        _benchmarkView = view;
+        return view;
+    }
+
+    // A new mesh needs a new view; the page set stays owned by the demo.
+    private void ReplaceBenchmarkView()
+    {
+        if (_benchmarkView is not { } old) return;
+        _sceneRevision++;
+        old.CancelInteraction();
+        _benchmarkView = null;
+        old.PageTurnCompleted -= OnPageTurnCompleted;
+        old.PageChangeThresholdCrossed -= OnThresholdCrossed;
+        StageHost.Children.Remove(old);
+        old.FrontImage = null;
+        old.BackImage = null;
+        old.UnderPageImage = null;
+        old.PreviousPageImage = null;
+        old.Handler?.DisconnectHandler();
+        if (_scene != ShowcaseScene.Benchmark) return;
+        EnsureBenchmarkView();
+        StatusLabel.Text = "Ready";
+        UpdatePerformanceOverlayVisibility();
+        UpdateActiveSceneContent();
+    }
+
     private void UpdatePerformanceOverlay()
     {
         if (PerformanceOverlay.IsVisible) PerformanceMetricsLabel.Text = _performance.Describe();
@@ -364,7 +541,7 @@ public partial class MainPage : ContentPage
     {
         if (_scriptedTurnsRunning) return;
         _scriptedTurnsRunning = true;
-        ScriptedTurnsButton.IsEnabled = false;
+        SetScriptedRunControlsEnabled(false);
         try
         {
             await RunScriptedTurnsAsync(turns);
@@ -376,8 +553,19 @@ public partial class MainPage : ContentPage
         finally
         {
             _scriptedTurnsRunning = false;
-            ScriptedTurnsButton.IsEnabled = true;
+            SetScriptedRunControlsEnabled(true);
         }
+    }
+
+    // Settings stay fixed while a run measures them.
+    private void SetScriptedRunControlsEnabled(bool enabled)
+    {
+        ScriptedTurnsButton.IsEnabled = enabled;
+        BenchmarkRunButton.IsEnabled = enabled;
+        BenchmarkMeshPicker.IsEnabled = enabled;
+        BenchmarkBackendPicker.IsEnabled = enabled;
+        BenchmarkGpuApiPicker.IsEnabled = enabled;
+        BenchmarkLightingPicker.IsEnabled = enabled;
     }
 
     // PAGECURL_DEMO_SCRIPTED_TURNS: once the first page has painted and the
@@ -498,6 +686,8 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Spread => ReferenceEquals(sender, SpreadPageView),
         ShowcaseScene.Content => ReferenceEquals(sender, ContentPageView),
         ShowcaseScene.Backside => ReferenceEquals(sender, BacksidePageView),
+        ShowcaseScene.Benchmark => _benchmarkView is { } performance
+            && (ReferenceEquals(sender, performance.Controller) || ReferenceEquals(sender, performance)),
         _ => false,
     };
 
@@ -512,6 +702,7 @@ public partial class MainPage : ContentPage
         SinglePageView.LockedAnchor = anchor;
         ContentPageView.LockedAnchor = anchor;
         BacksidePageView.LockedAnchor = anchor;
+        if (_benchmarkView is not null) _benchmarkView.LockedAnchor = anchor;
         AnchorHelpLabel.Text = anchor switch
         {
             PageAnchor.Auto => "Auto chooses from the first inward motion.",
@@ -529,6 +720,7 @@ public partial class MainPage : ContentPage
         SpreadPageView.PageChangeThreshold = threshold;
         ContentPageView.PageChangeThreshold = threshold;
         BacksidePageView.PageChangeThreshold = threshold;
+        if (_benchmarkView is not null) _benchmarkView.PageChangeThreshold = threshold;
     }
 
     private void OnFlickToggled(object? sender, ToggledEventArgs e)
@@ -537,6 +729,7 @@ public partial class MainPage : ContentPage
         SpreadPageView.FlickEnabled = e.Value;
         ContentPageView.FlickEnabled = e.Value;
         BacksidePageView.FlickEnabled = e.Value;
+        if (_benchmarkView is not null) _benchmarkView.FlickEnabled = e.Value;
     }
 
     private void OnRatioChanged(object? sender, EventArgs e)
@@ -550,6 +743,7 @@ public partial class MainPage : ContentPage
         SinglePageView.PageAspectRatio = ratio;
         ContentPageView.PageAspectRatio = ratio;
         BacksidePageView.PageAspectRatio = ratio;
+        if (_benchmarkView is not null) _benchmarkView.PageAspectRatio = ratio;
         SpreadPageView.PageAspectRatio = ratio > 0 ? ratio : 0.75f;
     }
 
@@ -559,6 +753,7 @@ public partial class MainPage : ContentPage
         SpreadPageView.ReduceMotion = e.Value;
         ContentPageView.ReduceMotion = e.Value;
         BacksidePageView.ReduceMotion = e.Value;
+        if (_benchmarkView is not null) _benchmarkView.ReduceMotion = e.Value;
     }
 
     private void OnHapticsToggled(object? sender, ToggledEventArgs e)
@@ -787,6 +982,9 @@ public partial class MainPage : ContentPage
             case ShowcaseScene.Backside:
                 UpdateBacksideScene();
                 break;
+            case ShowcaseScene.Benchmark:
+                SetImagePage(EnsureBenchmarkView(), _navigation[_scene]);
+                break;
         }
 
         UpdateCounter();
@@ -900,6 +1098,7 @@ public partial class MainPage : ContentPage
         SetSceneButtonStyle(SpreadSceneButton, MobileSpreadSceneButton, ShowcaseScene.Spread, normalScene, selectedScene);
         SetSceneButtonStyle(ContentSceneButton, MobileContentSceneButton, ShowcaseScene.Content, normalScene, selectedScene);
         SetSceneButtonStyle(BacksideSceneButton, MobileBacksideSceneButton, ShowcaseScene.Backside, normalScene, selectedScene);
+        SetSceneButtonStyle(BenchmarkSceneButton, MobileBenchmarkSceneButton, ShowcaseScene.Benchmark, normalScene, selectedScene);
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
         var selected = (Style)Application.Current.Resources["CobaltButton"];
@@ -928,6 +1127,7 @@ public partial class MainPage : ContentPage
         ContentPageView.CancelInteraction();
         BacksidePageView.CancelInteraction();
         SpreadPageView.CancelInteraction();
+        _benchmarkView?.CancelInteraction();
     }
 
     private void ClearAllContent()
@@ -945,6 +1145,13 @@ public partial class MainPage : ContentPage
         BacksidePageView.BackContent = null;
         BacksidePageView.UnderPageImage = null;
         BacksidePageView.PreviousPageImage = null;
+        if (_benchmarkView is not null)
+        {
+            _benchmarkView.FrontImage = null;
+            _benchmarkView.BackImage = null;
+            _benchmarkView.UnderPageImage = null;
+            _benchmarkView.PreviousPageImage = null;
+        }
         SpreadPageView.LeftContent = null;
         SpreadPageView.RightContent = null;
         SpreadPageView.PreviousLeftContent = null;

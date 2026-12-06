@@ -292,6 +292,19 @@ fixture logs `PERF_SCRIPTED_RUN` for reference, not as a device result.
 The overlay's mesh line must report the grid on the Single scene (the
 resolved default) and label adaptive meshes distinctly.
 
+The Benchmark scene (plan item D3, under 0.5 s here) must create its own
+renderer only when first opened, show it alone with the overlay on (the
+overlay switch stays off) and fit its rail button. Its mesh, drawing,
+graphics view and lighting pickers must change only that renderer and leave
+the four showcase renderers at `Auto`; a mesh change must replace the
+renderer with one built for that mesh, carrying the other settings and page,
+releasing the old view's handler and keeping caller images. Its "Turn 20
+pages" must complete 20 turns (with reduced motion) through the shared
+command path on its renderer, with the pickers disabled during the run.
+Leaving the scene must hide its renderer and the overlay.
+`PAGECURL_DEMO_SCENE=Benchmark` must apply the launch variables below to the
+scene's pickers, not to the other scenes.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or
@@ -509,7 +522,11 @@ the performance overlay on and that GPU view, requested explicitly so the run
 does not depend on what `Auto` resolves to, so screenshots show the backend
 line, and `PAGECURL_DEMO_SCRIPTED_TURNS=<n>` also runs `n` scripted turns on
 the first page and prints the overlay and run report to standard output
-(`PAGECURL_DEMO_RUN ...`).
+(`PAGECURL_DEMO_RUN ...`). `PAGECURL_DEMO_SCENE=Benchmark` opens the
+Benchmark scene instead and applies `PAGECURL_DEMO_MESH=Auto|Grid|Adaptive`,
+`PAGECURL_DEMO_BACKEND=Auto|Gpu|Software`, `PAGECURL_DEMO_GPU_API` and
+`PAGECURL_DEMO_LIGHTING=Auto|Vertex|Shader` to that scene's renderer only;
+the scripted turns then run there.
 
 The iOS smoke records drags and extracts an active-gesture frame to expose
 missing stationary pages, blank backs or underside bands. It terminates its app,

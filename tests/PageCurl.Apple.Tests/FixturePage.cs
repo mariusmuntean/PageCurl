@@ -95,6 +95,7 @@ public sealed class FixturePage : ContentPage
             await Suite("scene-switch-timing", () => SceneSwitchTimingTests.RunAsync(window, _results));
             await Suite("demo-regression", () => DemoRegressionTests.RunAsync(window, _results));
             await Suite("performance-overlay", () => PerformanceOverlayTests.RunAsync(window, _results));
+            await Suite("benchmark-scene", () => BenchmarkSceneTests.RunAsync(window, _results));
             await Suite("texture-upload", () => TextureUploadTests.RunAsync(window, _results));
             await Suite("frame-clock", () => FrameClockNativeTests.RunAsync(window, _results));
             await Suite("snapshot-capture", () => SnapshotCaptureTests.RunAsync(window, _results));

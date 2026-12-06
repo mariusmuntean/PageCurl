@@ -11,6 +11,6 @@ internal readonly record struct DemoPageCopy(string Title, string Eyebrow, strin
         new("Choose the page back.", "REVERSE SIDE", "Choose Backside to compare a separate page, mirrored content and a solid color."),
         new("Adjust the turn.", "RELEASE", "Set how far to drag before changing pages. Enable flicks to turn with a quick gesture."),
         new("Inspect a larger image.", "IMAGE DETAIL", "Single uses a larger image for this page. Compare its text and graphics during the turn."),
-        new("Explore the sample.", "PAGECURL.MAUI", "Compare the four scenes and adjust the options. The source includes each example."),
+        new("Explore the sample.", "PAGECURL.MAUI", "Compare the scenes and adjust the options. The source includes each example."),
     });
 }
