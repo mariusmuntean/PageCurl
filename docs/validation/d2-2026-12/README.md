@@ -2,7 +2,7 @@
 
 Evidence from completed runs on an Apple Silicon Mac (M1 Pro, 10 logical
 CPUs), macOS 27.2.1, .NET SDK 10.0.404, Release, Xcode 27.0 through
-`DEVELOPER_DIR` for Apple builds. Implementation: `IMPL_HASH`.
+`DEVELOPER_DIR` for Apple builds. Implementation: `64f6afe`.
 
 ## Status: done (demo only, relabelled; not device-verified on iOS or Android)
 
@@ -33,7 +33,7 @@ periodic refresh would drop frames; capturing the current frame
 (`AVPlayerItemVideoOutput`, `PixelCopy`) needs player-specific code and device
 evidence and was not attempted.
 
-## What changed (`IMPL_HASH`)
+## What changed (`64f6afe`)
 
 - The Video caption gains "Turning shows a still frame, not the playing
   video." under the attribution (hidden when the bundled still replaces
