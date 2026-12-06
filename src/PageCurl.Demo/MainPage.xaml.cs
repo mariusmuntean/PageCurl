@@ -47,11 +47,10 @@ public partial class MainPage : ContentPage
     private DemoPageSet? _pageSet;
     private int? _spreadContentIndex;
     private int? _backsideContentIndex;
-    private ImagePageView? _imagePage;
     private InteractivePageView? _interactivePage;
     private VideoPosterPageView? _videoPage;
     private ShowcaseScene _scene;
-    private ShowcaseContentKind _contentKind = ShowcaseContentKind.Image;
+    private ShowcaseContentKind _contentKind = ShowcaseContentKind.Interactive;
     private PageBacksideMode _backsideMode = PageBacksideMode.CustomContent;
     private bool _isCompact;
     private bool _pageActive;
@@ -200,7 +199,6 @@ public partial class MainPage : ContentPage
         _spreadContentIndex = null;
         _backsideContentIndex = null;
         if (_interactivePage is not null) _interactivePage.ContentChanged -= OnInteractiveContentChanged;
-        _imagePage = null;
         _interactivePage = null;
         _videoPage?.Dispose();
         _videoPage = null;
@@ -297,7 +295,7 @@ public partial class MainPage : ContentPage
         DetailLabel.Text = scene switch
         {
             ShowcaseScene.Spread => "Turn the right page forward or the left page backward.",
-            ShowcaseScene.Content => "Choose Image, View or Video in Options.",
+            ShowcaseScene.Content => "Choose View or Video in Options.",
             ShowcaseScene.Backside => "Choose Page, Mirror or Color to compare reverse sides.",
             ShowcaseScene.Benchmark => "Choose the mesh, drawing and lighting in Options, then turn 20 pages.",
             _ => "The page follows the pointer without stretching.",
@@ -916,7 +914,6 @@ public partial class MainPage : ContentPage
         }
 
         _pageSet = DemoPageSet.Create();
-        _imagePage = new ImagePageView();
         _interactivePage = new InteractivePageView();
         _interactivePage.ContentChanged += OnInteractiveContentChanged;
         _videoPage = new VideoPosterPageView();
@@ -1027,12 +1024,7 @@ public partial class MainPage : ContentPage
     private void UpdateContentScene()
     {
         var navigation = _navigation[ShowcaseScene.Content];
-        ContentPageView.FrontContent = _contentKind switch
-        {
-            ShowcaseContentKind.Interactive => _interactivePage,
-            ShowcaseContentKind.Video => _videoPage,
-            _ => _imagePage,
-        };
+        ContentPageView.FrontContent = _contentKind == ShowcaseContentKind.Video ? _videoPage : _interactivePage;
         ContentPageView.UnderPageImage = _pageSet!.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
         ContentPageView.PreviousPageImage = _pageSet.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
     }
@@ -1102,7 +1094,6 @@ public partial class MainPage : ContentPage
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
         var selected = (Style)Application.Current.Resources["CobaltButton"];
-        ImageContentButton.Style = _contentKind == ShowcaseContentKind.Image ? selected : segment;
         InteractiveContentButton.Style = _contentKind == ShowcaseContentKind.Interactive ? selected : segment;
         VideoContentButton.Style = _contentKind == ShowcaseContentKind.Video ? selected : segment;
         MirrorBackButton.Style = _backsideMode == PageBacksideMode.MirroredFront ? selected : segment;

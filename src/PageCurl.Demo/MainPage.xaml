@@ -133,10 +133,9 @@
 
                             <VerticalStackLayout x:Name="ContentOptions" IsVisible="False" Spacing="7">
                                 <Label Text="CONTENT TYPE" Style="{StaticResource Eyebrow}" />
-                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
-                                    <Button x:Name="ImageContentButton" Text="Image" CommandParameter="Image" Style="{StaticResource SegmentButton}" Clicked="OnContentKindClicked" />
-                                    <Button x:Name="InteractiveContentButton" Grid.Column="1" Text="View" CommandParameter="Interactive" Style="{StaticResource SegmentButton}" Clicked="OnContentKindClicked" />
-                                    <Button x:Name="VideoContentButton" Grid.Column="2" Text="Video" CommandParameter="Video" Style="{StaticResource SegmentButton}" Clicked="OnContentKindClicked" />
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+                                    <Button x:Name="InteractiveContentButton" Text="View" CommandParameter="Interactive" Style="{StaticResource SegmentButton}" Clicked="OnContentKindClicked" />
+                                    <Button x:Name="VideoContentButton" Grid.Column="1" Text="Video" CommandParameter="Video" Style="{StaticResource SegmentButton}" Clicked="OnContentKindClicked" />
                                 </Grid>
                                 <Button x:Name="RefreshSnapshotButton" Text="Refresh snapshot" Style="{StaticResource QuietButton}" Clicked="OnRefreshSnapshotClicked" />
                             </VerticalStackLayout>

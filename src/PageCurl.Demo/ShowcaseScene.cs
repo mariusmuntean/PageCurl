@@ -12,7 +12,6 @@ internal enum ShowcaseScene
 
 internal enum ShowcaseContentKind
 {
-    Image,
     Interactive,
     Video,
 }
