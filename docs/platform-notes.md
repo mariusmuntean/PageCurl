@@ -45,6 +45,18 @@ settles, once per display-clock tick. Android and Windows ignore the request.
 `Auto` keeps SkiaSharp's default view until device numbers justify making
 Metal the Apple default (plan item R6).
 
+Plan item R6 implements that default behind an internal switch and keeps it
+off until iPhone and Mac numbers show Metal no slower than GL. Once it is on,
+`Auto` hosts the Metal view on iOS and Mac Catalyst for apps that call
+`UsePageCurl()` (apps that do not are unaffected), and a Metal view that
+`Auto` chose and that cannot be created, paints without a GPU context or shows
+no frame within 3 s falls back first to SkiaSharp's default view and only then
+to the CPU. To opt back to SkiaSharp's default view (the OpenGL ES `GLKView`
+on iOS), set `GpuApi = PageGpuApi.OpenGL` on each `PageTurnView`, on
+`PageCurlView.Renderer` and on `PageSpreadView.Overlay`; `Auto`'s CPU fallback
+still applies. A view with `GpuApi = Metal` never falls back to GL: a Metal
+failure goes to the CPU (`RenderBackend = Auto`) or throws (`Gpu`).
+
 Turns settle on a display-synchronized clock: `CADisplayLink` on iOS and Mac
 Catalyst, `Choreographer` on Android and `CompositionTarget.Rendering` on
 Windows, created per turn and released when the turn settles or the handler

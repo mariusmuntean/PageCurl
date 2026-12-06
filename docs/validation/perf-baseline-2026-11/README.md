@@ -72,6 +72,9 @@ R1's claim (a shorter first turn frame) needs the device check in
 [the R1 record](../r1-2026-12/README.md#device-check-needed-maintainer).
 R2's 120 Hz gate (display-synchronized settling above 60 fps) needs the
 device check in [the R2 record](../r2-2026-12/README.md#device-check-needed-maintainer).
+R6's gate (Metal as the Apple default) needs Metal and GL runs on an iPhone
+and a Mac; see
+[the R6 record](../r6-2026-12/README.md#device-checks-that-open-the-gate-maintainer).
 
 Procedure, per device, with a Release build of the demo:
 

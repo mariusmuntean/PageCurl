@@ -172,7 +172,24 @@ fallback triggers and the watchdog cover the Metal surface, a GPU failure on
 either API ends on the raster canvas for that connection, and a forced `Gpu`
 backend throws when the Metal view cannot be created. The internal
 `PageTurnViewHandler.AutoGpuApi` (default `OpenGL`) is the switch for plan
-item R6; the native fixture sets it to run every view on Metal. The 1.5 s
+item R6; the native fixture sets it to run every view on Metal.
+
+Plan item R6 (Metal as the Apple default) is that switch: the constant
+`PageTurnViewHandler.DefaultAutoGpuApi`, which stays `OpenGL` until device
+evidence opens the gate (`AutoGpuApi` is the value in use; tests and the
+fixture set it). With it at `Metal`, `Auto` resolves to the Metal surface on
+iOS and Mac Catalyst and to SkiaSharp's view elsewhere, and a Metal surface
+that `Auto` chose fails over to SkiaSharp's own GPU view before the CPU: on
+creation failure (under the `Auto` and `Gpu` backends), on a frame without a
+GPU context (dispatched to the UI thread like any GPU failure) and on the
+first-paint watchdog. The replacement gets its own first-paint watch, only
+its failure gives up the GPU, and the failover lasts for the handler
+connection. Under a forced `Gpu`, a property change that can create neither
+view throws and keeps the current surface; a failure reported by a frame
+records itself and keeps the failed surface, since nothing can be thrown to a
+caller there. A Metal surface the app asked for (`GpuApi = Metal`) fails like
+any GPU surface, and `GpuApi = OpenGL` is the opt-back to SkiaSharp's view
+with the CPU fallback kept. The 1.5 s
 surface-recovery retry stays for Metal: `SKMetalView` also skips a draw when
 no drawable is available, the retry costs one idle frame, and its removal
 needs device evidence.

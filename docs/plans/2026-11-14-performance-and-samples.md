@@ -393,6 +393,20 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
 - **Accept:** S6 device numbers for Metal vs GL on iPhone and Mac show no
   regression; native fixture and smoke pass; release note explains how to opt
   back to GL.
+- **Status note (2026-12-06):** implemented in `e76c3ca` (switch, failover,
+  neutral tests) and `d9bc671` (demo comparison made explicit, native
+  fixture). No device numbers exist, so the internal switch
+  `PageTurnViewHandler.DefaultAutoGpuApi` stays `OpenGL` and `Auto` resolves
+  as before; shipped behavior and public API are unchanged. With the switch
+  at `Metal`, `Auto` hosts the Metal surface on iOS and Mac Catalyst, and a
+  Metal surface that `Auto` chose fails over to SkiaSharp's view before the
+  CPU. The opt-back is `GpuApi = OpenGL` (release note drafted in the
+  record). Flipping needs the maintainer to approve changing two R5 checks
+  that pin `Auto` to GL (`MetalBackendTests` lines 50–51 and 77–113), and
+  the demo overlay still labels `Auto` "GL": reporting the resolved API
+  needs new API and changes `PerformanceOverlayTests`' `Backend: GL`
+  expectation for runs through the PageCurl handler. Counts as done for
+  dependencies. See `docs/validation/r6-2026-12/README.md`.
 
 ### R7 — GPU lighting shader
 

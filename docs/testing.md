@@ -136,6 +136,22 @@ surface are ignored. A Metal surface that cannot be created makes `Auto` fall
 back to the raster canvas (also on a runtime switch from a working GL surface)
 and a forced `Gpu` throw and keep the current surface. The watchdog falls back
 for a silent Metal surface, and teardown disposes it and keeps caller images.
+Metal-default checks (plan item R6) set the switch `Auto` resolves through
+(`AutoGpuApi`) for their own views and restore the shipped value. At
+`OpenGL`, `Auto` never asks for Metal and a GPU failure goes straight to the
+raster canvas. At `Metal`, `Auto` hosts Metal through `PageTurnView`,
+`PageCurlView.Renderer` and `PageSpreadView.Overlay` (the public default stays
+`Auto`), platforms without Metal host SkiaSharp's view, and `GpuApi = OpenGL`
+opts back at construction and at runtime, survives a software round trip and
+keeps the CPU fallback. A Metal surface that `Auto` chose fails over to
+SkiaSharp's view, still on the GPU, when it cannot be created (also under a
+forced `Gpu` and when SkiaSharp's view is already hosted), paints without a
+context (on the UI thread, late frames ignored) or stays silent for the
+watchdog timeout; the replacement gets its own timeout and only its failure
+gives up the GPU. Neither view creatable ends on the canvas in one step, or
+throws under a forced `Gpu` and keeps the current surface; a forced `Gpu`
+frame failure records itself without throwing. An explicit Metal request
+keeps R5's behavior, and the failover lasts for one handler connection.
 
 Allocation checks in the MAUI runner measure inside `AllocationWindow`: a
 blocking collection first, then a no-GC region, because
@@ -308,6 +324,14 @@ surface (paint time, frames, frame interval, allocation), logged as
 `GpuApi.Auto` to Metal for the whole fixture, so every suite runs on the
 Metal surface, and adds one check that `Auto` hosts it.
 
+Metal-default probes (plan item R6, under 0.1 s) set `AutoGpuApi` to Metal
+for their own views. `Auto` must host the PageCurl Metal surface and paint
+with a Metal context; `GpuApi = OpenGL` must restore SkiaSharp's GPU view,
+which must paint; a handler whose Metal surface cannot be created must host
+SkiaSharp's view on the GPU (not the canvas), record the failure and paint.
+The demo's "Metal drawing" switch must request `Metal` or `OpenGL` explicitly
+on all four scene renderers while the overlay shows and `Auto` once it hides.
+
 Window stop/resume notifications must cancel turns without changing navigation,
 restore commands, pause video and resume only an active video scene.
 Video paused before handler attachment must remain paused after native loading,
@@ -440,7 +464,8 @@ scenario or before/after evidence.
 The demo reads two launch variables for evidence runs (on a simulator, set
 them with the `SIMCTL_CHILD_` prefix before `tools/ios-smoke.sh` or
 `xcrun simctl launch`): `PAGECURL_DEMO_GPU_API=Metal` or `OpenGL` starts with
-the performance overlay on and that GPU view, so screenshots show the backend
+the performance overlay on and that GPU view, requested explicitly so the run
+does not depend on what `Auto` resolves to, so screenshots show the backend
 line, and `PAGECURL_DEMO_SCRIPTED_TURNS=<n>` also runs `n` scripted turns on
 the first page and prints the overlay and run report to standard output
 (`PAGECURL_DEMO_RUN ...`).
