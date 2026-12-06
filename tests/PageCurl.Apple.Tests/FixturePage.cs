@@ -101,6 +101,7 @@ public sealed class FixturePage : ContentPage
             await Suite("render-backend", () => RenderBackendNativeTests.RunAsync(window, _results));
             await Suite("metal-backend", () => MetalBackendNativeTests.RunAsync(window, _results));
             await Suite("metal-default", () => MetalDefaultNativeTests.RunAsync(window, _results));
+            await Suite("lighting", () => LightingNativeTests.RunAsync(window, _results));
             await Suite("reader-example", () => ReaderExampleTests.RunAsync(window, _results));
         }
         catch (Exception exception) { _results.Add("FAIL demo " + exception); }

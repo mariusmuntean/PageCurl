@@ -98,6 +98,15 @@ public partial class MainPage : ContentPage
             if (api == PageGpuApi.OpenGL) ApplyGpuApi(PageGpuApi.OpenGL);
         }
 
+        // PAGECURL_DEMO_LIGHTING=Shader starts with the overlay and shader
+        // lighting on (plan item R7), for S6 comparisons.
+        if (Enum.TryParse<PageLightingQuality>(Environment.GetEnvironmentVariable("PAGECURL_DEMO_LIGHTING"), ignoreCase: true, out var lighting)
+            && lighting == PageLightingQuality.Shader)
+        {
+            PerformanceSwitch.IsToggled = true;
+            ShaderLightingSwitch.IsToggled = true;
+        }
+
         if (int.TryParse(Environment.GetEnvironmentVariable("PAGECURL_DEMO_SCRIPTED_TURNS"), NumberStyles.None, CultureInfo.InvariantCulture, out var turns)
             && turns > 0)
         {
@@ -283,12 +292,14 @@ public partial class MainPage : ContentPage
         ScriptedTurnsButton.IsVisible = e.Value;
         SoftwareRenderingOption.IsVisible = e.Value;
         MetalRenderingOption.IsVisible = e.Value && PerformanceMonitor.MetalAvailable;
+        ShaderLightingOption.IsVisible = e.Value;
         if (!e.Value)
         {
-            // A hidden switch must not keep the CPU or Metal path on, and the
-            // explicit GL choice ends with the overlay: back to Auto.
+            // A hidden switch must not keep the CPU, Metal or lighting path on,
+            // and the explicit GL choice ends with the overlay: back to Auto.
             SoftwareRenderingSwitch.IsToggled = false;
             MetalRenderingSwitch.IsToggled = false;
+            ShaderLightingSwitch.IsToggled = false;
             if (SinglePageView.GpuApi != PageGpuApi.Auto) ApplyGpuApi(PageGpuApi.Auto);
             _performance.Stop();
             return;
@@ -319,6 +330,19 @@ public partial class MainPage : ContentPage
     // through UsePageCurl() in MauiProgram.
     private void OnMetalRenderingToggled(object? sender, ToggledEventArgs e) =>
         ApplyGpuApi(e.Value ? PageGpuApi.Metal : PerformanceOverlay.IsVisible ? PageGpuApi.OpenGL : PageGpuApi.Auto);
+
+    // Every scene's lighting: the GPU lighting shader (plan item R7) or Auto,
+    // which shades per vertex until the library default changes. The CPU
+    // backend always shades per vertex. Works with or without UsePageCurl().
+    private void OnShaderLightingToggled(object? sender, ToggledEventArgs e)
+    {
+        var quality = e.Value ? PageLightingQuality.Shader : PageLightingQuality.Auto;
+        SinglePageView.LightingQuality = quality;
+        SpreadPageView.Overlay.LightingQuality = quality;
+        ContentPageView.Renderer.LightingQuality = quality;
+        BacksidePageView.Renderer.LightingQuality = quality;
+        _performance.Reset();
+    }
 
     private void ApplyGpuApi(PageGpuApi api)
     {

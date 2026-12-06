@@ -188,6 +188,13 @@
                                     </VerticalStackLayout>
                                     <Switch x:Name="MetalRenderingSwitch" Grid.Column="1" Toggled="OnMetalRenderingToggled" SemanticProperties.Description="Draw pages with Metal instead of the default graphics view" />
                                 </Grid>
+                                <Grid x:Name="ShaderLightingOption" ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="False">
+                                    <VerticalStackLayout Spacing="1">
+                                        <Label Text="Lighting effects" FontAttributes="Bold" FontSize="13" />
+                                        <Label Text="Add a highlight and soft shadows to turning pages to compare frame times." Style="{StaticResource QuietText}" />
+                                    </VerticalStackLayout>
+                                    <Switch x:Name="ShaderLightingSwitch" Grid.Column="1" Toggled="OnShaderLightingToggled" SemanticProperties.Description="Draw a highlight and soft shadows on turning pages with the graphics card" />
+                                </Grid>
                             </VerticalStackLayout>
                         </VerticalStackLayout>
                     </ScrollView>

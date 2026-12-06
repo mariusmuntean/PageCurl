@@ -108,7 +108,8 @@ internal sealed class PerformanceMonitor
             string.Format(culture, "Max allocation per frame: {0:N0} B", snapshot.MaxFrameAllocatedBytes),
             DescribeBackend(_target.RenderBackend, _target.ActiveRenderBackend, _target.GpuApi),
             DescribeMesh(_target.ActiveTessellation, options),
-            "Last active vertices: " + vertices);
+            "Last active vertices: " + vertices,
+            DescribeLighting(_target.LightingQuality, _target.ActiveLightingQuality));
     }
 
     /// <summary>Whether the PageCurl handler can host its Metal view: iOS and Mac Catalyst.</summary>
@@ -136,6 +137,16 @@ internal sealed class PerformanceMonitor
             ? $"Mesh: {mesh}, auto"
             : $"Mesh: {mesh}";
     }
+
+    // The lighting the renderer draws with. A shader request that cannot be
+    // met (CPU backend, or an effect that did not compile) shades per vertex.
+    internal static string DescribeLighting(PageLightingQuality requested, PageLightingQuality active) => active switch
+    {
+        PageLightingQuality.Shader => "Lighting: shader (GPU)",
+        _ when requested == PageLightingQuality.Shader => "Lighting: per vertex, shader unavailable",
+        _ when requested == PageLightingQuality.Auto => "Lighting: per vertex, auto",
+        _ => "Lighting: per vertex",
+    };
 
     private void Detach()
     {
