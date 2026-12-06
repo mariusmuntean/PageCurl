@@ -44,7 +44,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | done 3b2d0b6 |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | done 64f6afe (not device-verified) |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
-| D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | todo |
+| D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | done 7e62b9a (not device-verified) |
 | D5 | 3 Samples | Calendar flip (top anchor) | D1 | todo |
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | todo |
 | D7 | 3 Samples | Book reader with real paginated text | D1, D6 | todo |
@@ -487,6 +487,13 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 
 - A pinned-corner (`PageAnchor.TopLeft` or similar) sticky note that reveals a
   hidden answer; demonstrates the cone with a purpose.
+- **Status note (2026-12-06):** done in `7e62b9a`. New scene "05  Peel": a
+  square sticky note pinned at `TopLeft` over the answer; a corner drag peels
+  it around the cone, Next/Previous reveal and restore it on the shared
+  completion path. Created on first open (a launch keeps one GPU surface);
+  Anchor and Page shape are hidden there. New native suite `peel-reveal`
+  (4 PASS, about 0.7 s); no existing check changed and no library change.
+  See `docs/validation/d4-2026-12/README.md`.
 
 ### D5 — Calendar flip
 
