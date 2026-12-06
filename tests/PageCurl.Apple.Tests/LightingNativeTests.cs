@@ -51,8 +51,9 @@ internal static class LightingNativeTests
         Demo_switch_requests_shader_lighting_while_the_overlay_shows(results);
     }
 
-    // The demo's "Lighting effects" switch requests Shader on all four scene
-    // renderers; off, and hiding the overlay, return them to Auto.
+    // The demo's "Lighting effects" switch requests Shader on all three scene
+    // renderers (four before D1 folded Backside into Single); off, and hiding
+    // the overlay, return them to Auto.
     private static void Demo_switch_requests_shader_lighting_while_the_overlay_shows(List<string> results)
     {
         var page = new PageCurl.Demo.MainPage();
@@ -64,20 +65,19 @@ internal static class LightingNativeTests
             page.FindByName<PageTurnView>("SinglePageView"),
             page.FindByName<PageSpreadView>("SpreadPageView").Overlay,
             page.FindByName<PageCurlView>("ContentPageView").Renderer,
-            page.FindByName<PageCurlView>("BacksidePageView").Renderer,
         };
         string Qualities() => string.Join(",", renderers.Select(renderer => renderer.LightingQuality));
-        Require(!option.IsVisible && Qualities() == "Auto,Auto,Auto,Auto", $"The demo starts with {Qualities()}.");
+        Require(!option.IsVisible && Qualities() == "Auto,Auto,Auto", $"The demo starts with {Qualities()}.");
         overlay.IsToggled = true;
-        Require(option.IsVisible && Qualities() == "Auto,Auto,Auto,Auto", $"Showing the overlay changed lighting to {Qualities()}.");
+        Require(option.IsVisible && Qualities() == "Auto,Auto,Auto", $"Showing the overlay changed lighting to {Qualities()}.");
         lighting.IsToggled = true;
-        Require(Qualities() == "Shader,Shader,Shader,Shader", $"Shader lighting on requested {Qualities()}.");
+        Require(Qualities() == "Shader,Shader,Shader", $"Shader lighting on requested {Qualities()}.");
         Require(renderers.All(renderer => renderer.ActiveLightingQuality == PageLightingQuality.Shader), "A scene renderer cannot use shader lighting.");
         lighting.IsToggled = false;
-        Require(Qualities() == "Auto,Auto,Auto,Auto", $"Shader lighting off requested {Qualities()}.");
+        Require(Qualities() == "Auto,Auto,Auto", $"Shader lighting off requested {Qualities()}.");
         lighting.IsToggled = true;
         overlay.IsToggled = false;
-        Require(!option.IsVisible && !lighting.IsToggled && Qualities() == "Auto,Auto,Auto,Auto",
+        Require(!option.IsVisible && !lighting.IsToggled && Qualities() == "Auto,Auto,Auto",
             $"Hiding the overlay with shader lighting on left {Qualities()}.");
         Require(PageCurl.Demo.PerformanceMonitor.DescribeLighting(PageLightingQuality.Auto, PageLightingQuality.Vertex) == "Lighting: per vertex, auto"
                 && PageCurl.Demo.PerformanceMonitor.DescribeLighting(PageLightingQuality.Shader, PageLightingQuality.Shader) == "Lighting: shader (GPU)"

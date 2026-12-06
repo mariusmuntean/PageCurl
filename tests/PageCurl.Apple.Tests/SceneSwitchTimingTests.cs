@@ -151,8 +151,11 @@ internal static class SceneSwitchTimingTests
     {
         var single = page.FindByName<PageTurnView>("SinglePageView");
         foreach (var delay in new[] { 0, 8, 16, 24, 40, 80 })
-        foreach (var destination in new[] { "Spread", "Content", "Backside" })
+        // D1 folded the Backside scene into Single: its slot is a switch from a
+        // Single drag with the Page back (the Backside scene's mode) to Single.
+        foreach (var destination in new[] { "Spread", "Content", SinglePageBack })
         {
+            Click(page, destination == SinglePageBack ? "CustomBackButton" : "MirrorBackButton");
             Click(page, "SingleSceneButton");
             await WaitUntilAsync(() => single.LastContentViewport.IsValid && page.FindByName<Button>("NextButton").IsEnabled);
             var viewport = single.LastContentViewport;
@@ -175,15 +178,16 @@ internal static class SceneSwitchTimingTests
             }
             var released = Stopwatch.GetTimestamp();
             SendTouch(single, SKTouchAction.Released, pulled);
-            var measurement = await QueueClickAsync(page, captures, destination + "SceneButton", delay);
+            var measurement = await QueueClickAsync(page, captures, (destination == SinglePageBack ? "Single" : destination) + "SceneButton", delay);
             Require(single.Controller.Snapshot.State == PageTurnState.Idle, "A queued scene switch left the outgoing drag settling.");
             Require(measurement.Queue < 150 && measurement.Handler < 150 && measurement.Dispatch < 250,
                 $"Queued Single->{destination} switch exceeded its response budget ({delay}).");
             await WaitUntilAsync(() => page.FindByName<Button>("NextButton").IsEnabled
-                && (destination == "Spread" || SnapshotReady(page.FindByName<PageCurlView>($"{destination}PageView"))));
+                && (destination != "Content" || SnapshotReady(page.FindByName<PageCurlView>("ContentPageView"))));
             var ready = Milliseconds(measurement.Requested, Stopwatch.GetTimestamp());
             results.Add($"QUEUED_DRAG_SWITCH Single->{destination} delay_ms={delay} release_to_request_ms={Milliseconds(released, measurement.Requested):F1} queue_ms={measurement.Queue:F1} handler_ms={measurement.Handler:F1} next_dispatch_ms={measurement.Dispatch:F1} navigation_ready_ms={ready:F1} gcs_all_full={measurement.Collections}");
         }
+        Click(page, "MirrorBackButton");
         results.Add("PASS queued scene switches stay responsive after rendered Single drags");
     }
 
@@ -205,6 +209,8 @@ internal static class SceneSwitchTimingTests
             "Queued scene input exceeded its spread capture response budget.");
         results.Add("PASS queued scene input interrupts spread capture between native slots");
     }
+
+    private const string SinglePageBack = "Single (Page back)";
 
     private static void SendTouch(PageTurnView view, SKTouchAction action, SKPoint point) =>
         typeof(PageTurnView).GetMethod("OnTouch", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)!

@@ -36,7 +36,6 @@ public partial class MainPage : ContentPage
     {
         [ShowcaseScene.Single] = new(PageCount),
         [ShowcaseScene.Content] = new(PageCount),
-        [ShowcaseScene.Backside] = new(PageCount),
         [ShowcaseScene.Benchmark] = new(PageCount),
     };
     private readonly PageSpreadNavigationState _spreadNavigation = new(PageCount);
@@ -46,12 +45,13 @@ public partial class MainPage : ContentPage
     private int _launchScriptedTurns;
     private DemoPageSet? _pageSet;
     private int? _spreadContentIndex;
-    private int? _backsideContentIndex;
     private InteractivePageView? _interactivePage;
     private VideoPosterPageView? _videoPage;
     private ShowcaseScene _scene;
     private ShowcaseContentKind _contentKind = ShowcaseContentKind.Interactive;
-    private PageBacksideMode _backsideMode = PageBacksideMode.CustomContent;
+    // Single's page back (folded in from the former Backside scene, plan
+    // item D1): the front reversed by default, a plain color, or the next page.
+    private PageBacksideMode _backsideMode = PageBacksideMode.MirroredFront;
     private bool _isCompact;
     private bool _pageActive;
     private int _lifecycleRevision;
@@ -92,6 +92,7 @@ public partial class MainPage : ContentPage
         BenchmarkBackendPicker.SelectedIndex = 0;
         BenchmarkGpuApiPicker.SelectedIndex = 0;
         BenchmarkLightingPicker.SelectedIndex = 0;
+        SinglePageView.BacksideColor = Color.FromArgb("#D5CBAF");
         HapticsSwitch.IsToggled = PageTurnHaptics.IsMobilePlatform;
         _haptics.Enabled = HapticsSwitch.IsToggled;
         SizeChanged += OnPageSizeChanged;
@@ -197,7 +198,6 @@ public partial class MainPage : ContentPage
         CancelAllInteractions();
         ClearAllContent();
         _spreadContentIndex = null;
-        _backsideContentIndex = null;
         if (_interactivePage is not null) _interactivePage.ContentChanged -= OnInteractiveContentChanged;
         _interactivePage = null;
         _videoPage?.Dispose();
@@ -258,12 +258,11 @@ public partial class MainPage : ContentPage
         SinglePageView.IsVisible = scene == ShowcaseScene.Single;
         SpreadPageView.IsVisible = scene == ShowcaseScene.Spread;
         ContentPageView.IsVisible = scene == ShowcaseScene.Content;
-        BacksidePageView.IsVisible = scene == ShowcaseScene.Backside;
         if (scene == ShowcaseScene.Benchmark) EnsureBenchmarkView();
         if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
         UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
-        BacksideOptions.IsVisible = scene == ShowcaseScene.Backside;
+        BacksideOptions.IsVisible = scene == ShowcaseScene.Single;
         BenchmarkOptions.IsVisible = scene == ShowcaseScene.Benchmark;
         PerformanceSwitchGroup.IsVisible = scene != ShowcaseScene.Benchmark;
         AnchorOptions.IsVisible = scene is not ShowcaseScene.Spread;
@@ -272,14 +271,12 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Single => "One page",
             ShowcaseScene.Spread => "Open spread",
             ShowcaseScene.Content => "Live content",
-            ShowcaseScene.Backside => "Page back",
             ShowcaseScene.Benchmark => "Benchmark",
             _ => "Page curl",
         };
         OptionsTitleLabel.Text = scene switch
         {
             ShowcaseScene.Content => "Content options",
-            ShowcaseScene.Backside => "Page back options",
             ShowcaseScene.Spread => "Spread options",
             ShowcaseScene.Benchmark => "Benchmark options",
             _ => "Page options",
@@ -288,7 +285,6 @@ public partial class MainPage : ContentPage
         {
             ShowcaseScene.Spread => "Drag the outer edge of either page.",
             ShowcaseScene.Content => "Use the live view, then curl from its edge.",
-            ShowcaseScene.Backside => "Curl far enough to inspect the underside.",
             ShowcaseScene.Benchmark => "Turn pages and watch the frame times.",
             _ => "Drag from any free edge or corner.",
         };
@@ -296,7 +292,6 @@ public partial class MainPage : ContentPage
         {
             ShowcaseScene.Spread => "Turn the right page forward or the left page backward.",
             ShowcaseScene.Content => "Choose View or Video in Options.",
-            ShowcaseScene.Backside => "Choose Page, Mirror or Color to compare reverse sides.",
             ShowcaseScene.Benchmark => "Choose the mesh, drawing and lighting in Options, then turn 20 pages.",
             _ => "The page follows the pointer without stretching.",
         };
@@ -328,7 +323,6 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread when direction == PageTurnDirection.Forward => SpreadPageView.TryTurnForward(),
             ShowcaseScene.Spread => SpreadPageView.TryTurnBackward(),
             ShowcaseScene.Content => ContentPageView.TryTurn(direction),
-            ShowcaseScene.Backside => BacksidePageView.TryTurn(direction),
             ShowcaseScene.Benchmark => EnsureBenchmarkView().TryTurn(direction),
             _ => false,
         };
@@ -345,7 +339,6 @@ public partial class MainPage : ContentPage
     {
         ShowcaseScene.Spread => SpreadPageView.Overlay,
         ShowcaseScene.Content => ContentPageView.Renderer,
-        ShowcaseScene.Backside => BacksidePageView.Renderer,
         ShowcaseScene.Benchmark => EnsureBenchmarkView(),
         _ => SinglePageView,
     };
@@ -402,7 +395,6 @@ public partial class MainPage : ContentPage
         SinglePageView.RenderBackend = backend;
         SpreadPageView.Overlay.RenderBackend = backend;
         ContentPageView.Renderer.RenderBackend = backend;
-        BacksidePageView.Renderer.RenderBackend = backend;
         _performance.Reset();
     }
 
@@ -424,7 +416,6 @@ public partial class MainPage : ContentPage
         SinglePageView.LightingQuality = quality;
         SpreadPageView.Overlay.LightingQuality = quality;
         ContentPageView.Renderer.LightingQuality = quality;
-        BacksidePageView.Renderer.LightingQuality = quality;
         _performance.Reset();
     }
 
@@ -433,7 +424,6 @@ public partial class MainPage : ContentPage
         SinglePageView.GpuApi = api;
         SpreadPageView.Overlay.GpuApi = api;
         ContentPageView.Renderer.GpuApi = api;
-        BacksidePageView.Renderer.GpuApi = api;
         _performance.Reset();
     }
 
@@ -683,7 +673,6 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Single => ReferenceEquals(sender, SinglePageView.Controller) || ReferenceEquals(sender, SinglePageView),
         ShowcaseScene.Spread => ReferenceEquals(sender, SpreadPageView),
         ShowcaseScene.Content => ReferenceEquals(sender, ContentPageView),
-        ShowcaseScene.Backside => ReferenceEquals(sender, BacksidePageView),
         ShowcaseScene.Benchmark => _benchmarkView is { } performance
             && (ReferenceEquals(sender, performance.Controller) || ReferenceEquals(sender, performance)),
         _ => false,
@@ -699,7 +688,6 @@ public partial class MainPage : ContentPage
         var anchor = AnchorValues[AnchorPicker.SelectedIndex];
         SinglePageView.LockedAnchor = anchor;
         ContentPageView.LockedAnchor = anchor;
-        BacksidePageView.LockedAnchor = anchor;
         if (_benchmarkView is not null) _benchmarkView.LockedAnchor = anchor;
         AnchorHelpLabel.Text = anchor switch
         {
@@ -717,7 +705,6 @@ public partial class MainPage : ContentPage
         SinglePageView.PageChangeThreshold = threshold;
         SpreadPageView.PageChangeThreshold = threshold;
         ContentPageView.PageChangeThreshold = threshold;
-        BacksidePageView.PageChangeThreshold = threshold;
         if (_benchmarkView is not null) _benchmarkView.PageChangeThreshold = threshold;
     }
 
@@ -726,7 +713,6 @@ public partial class MainPage : ContentPage
         SinglePageView.FlickEnabled = e.Value;
         SpreadPageView.FlickEnabled = e.Value;
         ContentPageView.FlickEnabled = e.Value;
-        BacksidePageView.FlickEnabled = e.Value;
         if (_benchmarkView is not null) _benchmarkView.FlickEnabled = e.Value;
     }
 
@@ -740,7 +726,6 @@ public partial class MainPage : ContentPage
         var ratio = RatioValues[RatioPicker.SelectedIndex];
         SinglePageView.PageAspectRatio = ratio;
         ContentPageView.PageAspectRatio = ratio;
-        BacksidePageView.PageAspectRatio = ratio;
         if (_benchmarkView is not null) _benchmarkView.PageAspectRatio = ratio;
         SpreadPageView.PageAspectRatio = ratio > 0 ? ratio : 0.75f;
     }
@@ -750,7 +735,6 @@ public partial class MainPage : ContentPage
         SinglePageView.ReduceMotion = e.Value;
         SpreadPageView.ReduceMotion = e.Value;
         ContentPageView.ReduceMotion = e.Value;
-        BacksidePageView.ReduceMotion = e.Value;
         if (_benchmarkView is not null) _benchmarkView.ReduceMotion = e.Value;
     }
 
@@ -783,7 +767,7 @@ public partial class MainPage : ContentPage
             && Enum.TryParse<PageBacksideMode>(value, out var mode))
         {
             _backsideMode = mode;
-            BacksidePageView.BacksideMode = mode;
+            if (_pageSet is not null) SetSinglePage();
             UpdateSelectionStyles();
         }
     }
@@ -968,16 +952,13 @@ public partial class MainPage : ContentPage
         switch (_scene)
         {
             case ShowcaseScene.Single:
-                SetImagePage(SinglePageView, _navigation[_scene]);
+                SetSinglePage();
                 break;
             case ShowcaseScene.Spread:
                 UpdateSpreadScene();
                 break;
             case ShowcaseScene.Content:
                 UpdateContentScene();
-                break;
-            case ShowcaseScene.Backside:
-                UpdateBacksideScene();
                 break;
             case ShowcaseScene.Benchmark:
                 SetImagePage(EnsureBenchmarkView(), _navigation[_scene]);
@@ -988,11 +969,25 @@ public partial class MainPage : ContentPage
         UpdateNavigationButtons();
     }
 
-    private void SetImagePage(PageTurnView view, PageNavigationState navigation)
+    // The back image is the front page unless Single shows the next page on
+    // the back (Page); Mirror and Color draw the front reversed or a color.
+    private void SetSinglePage()
+    {
+        SinglePageView.BacksideMode = _backsideMode;
+        var navigation = _navigation[ShowcaseScene.Single];
+        SetImagePage(SinglePageView, navigation, _backsideMode == PageBacksideMode.CustomContent
+            ? navigation.GetUnderPageIndex(PageTurnDirection.Forward)
+            : navigation.PageIndex);
+    }
+
+    private void SetImagePage(PageTurnView view, PageNavigationState navigation) =>
+        SetImagePage(view, navigation, navigation.PageIndex);
+
+    private void SetImagePage(PageTurnView view, PageNavigationState navigation, int backPageIndex)
     {
         var pages = _pageSet!.Pages;
         view.FrontImage = pages[navigation.PageIndex];
-        view.BackImage = pages[navigation.PageIndex];
+        view.BackImage = pages[backPageIndex];
         view.UnderPageImage = pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
         view.PreviousPageImage = pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
     }
@@ -1027,21 +1022,6 @@ public partial class MainPage : ContentPage
         ContentPageView.FrontContent = _contentKind == ShowcaseContentKind.Video ? _videoPage : _interactivePage;
         ContentPageView.UnderPageImage = _pageSet!.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
         ContentPageView.PreviousPageImage = _pageSet.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
-    }
-
-    private void UpdateBacksideScene()
-    {
-        var navigation = _navigation[ShowcaseScene.Backside];
-        if (_backsideContentIndex != navigation.PageIndex)
-        {
-            _backsideContentIndex = navigation.PageIndex;
-            BacksidePageView.FrontContent = CreatePageView(navigation.PageIndex);
-            BacksidePageView.BackContent = CreatePageView(navigation.GetUnderPageIndex(PageTurnDirection.Forward));
-        }
-        BacksidePageView.BacksideMode = _backsideMode;
-        BacksidePageView.BacksideColor = Color.FromArgb("#D5CBAF");
-        BacksidePageView.UnderPageImage = _pageSet!.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
-        BacksidePageView.PreviousPageImage = _pageSet.Pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
     }
 
     private static DemoPageView CreatePageView(int pageIndex)
@@ -1089,7 +1069,6 @@ public partial class MainPage : ContentPage
         SetSceneButtonStyle(SingleSceneButton, MobileSingleSceneButton, ShowcaseScene.Single, normalScene, selectedScene);
         SetSceneButtonStyle(SpreadSceneButton, MobileSpreadSceneButton, ShowcaseScene.Spread, normalScene, selectedScene);
         SetSceneButtonStyle(ContentSceneButton, MobileContentSceneButton, ShowcaseScene.Content, normalScene, selectedScene);
-        SetSceneButtonStyle(BacksideSceneButton, MobileBacksideSceneButton, ShowcaseScene.Backside, normalScene, selectedScene);
         SetSceneButtonStyle(BenchmarkSceneButton, MobileBenchmarkSceneButton, ShowcaseScene.Benchmark, normalScene, selectedScene);
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
@@ -1116,7 +1095,6 @@ public partial class MainPage : ContentPage
     {
         SinglePageView.CancelInteraction();
         ContentPageView.CancelInteraction();
-        BacksidePageView.CancelInteraction();
         SpreadPageView.CancelInteraction();
         _benchmarkView?.CancelInteraction();
     }
@@ -1132,10 +1110,6 @@ public partial class MainPage : ContentPage
         ContentPageView.BackContent = null;
         ContentPageView.UnderPageImage = null;
         ContentPageView.PreviousPageImage = null;
-        BacksidePageView.FrontContent = null;
-        BacksidePageView.BackContent = null;
-        BacksidePageView.UnderPageImage = null;
-        BacksidePageView.PreviousPageImage = null;
         if (_benchmarkView is not null)
         {
             _benchmarkView.FrontImage = null;

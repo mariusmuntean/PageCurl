@@ -1,5 +1,7 @@
 // Load in a computer-control runtime providing cua, then call
 // await runPageCurlChecks(cua, absoluteAppPath). Every action resolves from a fresh AX tree.
+// A scene is [button, isSpread] or, for Single's page back, [button, false, 'Page'|'Color'|'Mirror'];
+// a scene with a page back restores Single's default (Mirror) afterwards.
 async function runPageCurlChecks(cua, appPath, scenes) {
     if (!appPath) throw new Error('Pass the absolute path to the built demo app.');
     const app = await cua.getApp(appPath);
@@ -56,6 +58,11 @@ async function runPageCurlChecks(cua, appPath, scenes) {
         }
         return tree;
     };
+    const chooseBack = async back => {
+        const tree = await motionState();
+        await app.click(index(tree, back, 'button'));
+        return closeOptions(await state());
+    };
     let tree = await motionState();
     const wasReduced = tree.split('\n').find(line => line.includes('Description: Reduce page-turn motion,')).includes('Value: 1');
     try {
@@ -64,9 +71,11 @@ async function runPageCurlChecks(cua, appPath, scenes) {
             tree = await state();
         }
         tree = await closeOptions(tree);
-        for (const [button, spread] of (scenes || [['01  Single', false], ['02  Spread', true],
-            ['03  Content', false], ['04  Backside', false]])) {
-            tree = await click(button);
+        for (const [scene, spread, back] of (scenes || [['01  Single', false], ['02  Spread', true],
+            ['03  Content', false], ['01  Single', false, 'Page']])) {
+            const button = back ? `${scene} (${back} back)` : scene;
+            tree = await click(scene);
+            if (back) tree = await chooseBack(back);
             // Reach the first page even when the app already had navigation state.
             for (let turn = 0; turn < (spread ? 3 : 7); turn++) tree = await click('Previous');
             expectBoundary(tree, 'Previous', 'Next');
@@ -84,6 +93,7 @@ async function runPageCurlChecks(cua, appPath, scenes) {
             expectCounter(tree, spread ? '01–02 / 08' : '01 / 08', `${button} returns to first`);
             tree = await click('Previous');
             expectCounter(tree, spread ? '01–02 / 08' : '01 / 08', `${button} rejects extra backward`);
+            if (back) tree = await chooseBack('Mirror');
         }
     } finally {
         tree = await motionState();

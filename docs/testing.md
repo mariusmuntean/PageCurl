@@ -268,9 +268,10 @@ check fresh, obsolete and chained animation timers.
 ## Native behavior and performance
 
 `tests/PageCurl.Apple.Tests` uses actual native snapshotters, the GL renderer and
-the linked demo handlers. It runs first-to-last-to-first navigation in all four
-scenes through both wide and compact buttons, plus animated forward/backward
-turns. Counters, completion status, endpoint buttons and both layouts must agree;
+the linked demo handlers. It runs first-to-last-to-first navigation in the
+Single, Spread and Content scenes and on Single with its Page back (the former
+Backside scene, folded into Single by plan item D1) through both wide and
+compact buttons, plus animated forward/backward turns. Counters, completion status, endpoint buttons and both layouts must agree;
 commands stay disabled during animation. Spread journeys wait for each direction
 available at the current boundary; readiness in the other direction is insufficient.
 Capture-boundary failures exercise
@@ -296,7 +297,7 @@ The Benchmark scene (plan item D3, under 0.5 s here) must create its own
 renderer only when first opened, show it alone with the overlay on (the
 overlay switch stays off) and fit its rail button. Its mesh, drawing,
 graphics view and lighting pickers must change only that renderer and leave
-the four showcase renderers at `Auto`; a mesh change must replace the
+the Single, Spread and Content renderers at `Auto`; a mesh change must replace the
 renderer with one built for that mesh, carrying the other settings and page,
 releasing the old view's handler and keeping caller images. Its "Turn 20
 pages" must complete 20 turns (with reduced motion) through the shared
@@ -304,6 +305,17 @@ command path on its renderer, with the pickers disabled during the run.
 Leaving the scene must hide its renderer and the overlay.
 `PAGECURL_DEMO_SCENE=Benchmark` must apply the launch variables below to the
 scene's pickers, not to the other scenes.
+
+Scene-trim checks (plan item D1, under 1 s here) choose each Single page back
+(Color, Page, Mirror): the mode, back image (the next page for Page, the front
+otherwise) and selected button must match, a dragged frame must draw on the
+GPU, and a completed turn and its return must keep the mode with the matching
+back image. The page-back options show only in Single; the Content scene
+offers View and Video (its former Image kind duplicated Single). The
+`scene-footprint` suite logs GPU surfaces (Metal and OpenGL views, hidden ones
+included) and physical footprint at launch and after every scene has opened
+(`SCENE_FOOTPRINT`), and the first open of each scene from Single
+(`FIRST_OPEN`), for reference.
 
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
@@ -369,13 +381,13 @@ with a Metal context; `GpuApi = OpenGL` must restore SkiaSharp's GPU view,
 which must paint; a handler whose Metal surface cannot be created must host
 SkiaSharp's view on the GPU (not the canvas), record the failure and paint.
 The demo's "Metal drawing" switch must request `Metal` or `OpenGL` explicitly
-on all four scene renderers while the overlay shows and `Auto` once it hides.
+on the Single, Spread and Content renderers while the overlay shows and `Auto` once it hides.
 
 Lighting probes (plan item R7, under 0.1 s here) check the shipped paint
 path: a `PageTurnView` on SkiaSharp's GPU view must leave its active GPU
 frames unlit with `Auto` and light them once the same view is set to
 `Shader`, and the demo's "Lighting effects" switch must request `Shader` on
-all four scene renderers while the overlay shows and `Auto` once it is off
+the Single, Spread and Content renderers while the overlay shows and `Auto` once it is off
 or the overlay hides. `PAGECURL_PERF_R7=1` adds the evidence checks (about
 0.6 s here, most of a second on the hosted runner, hence not in CI): on an
 offscreen Metal context, four turns (edge at two progresses, early spread,
@@ -399,7 +411,7 @@ include time waiting for the UI handler, verify native capture overlap and recor
 actual release-to-request delay. Queue/handler latency must stay below 150 ms;
 next dispatch and the visible Single scene's first paint must stay below 250 ms.
 Destination snapshot readiness is recorded separately. Tests also prohibit idle
-cancellation redraws and rebuilding unchanged Backside content.
+cancellation redraws and rebuilding Single's unchanged Page back.
 The rapid-switch ordering check ("automatic capture blocked scene dispatch")
 probes the first UI dispatch at least 1 ms after the switch handler returns by
 yielding on the UI queue (2026-12-06). Its earlier `Task.Delay(1)` probe

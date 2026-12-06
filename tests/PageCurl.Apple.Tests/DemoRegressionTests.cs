@@ -28,30 +28,37 @@ internal static class DemoRegressionTests
         var captureTimings = new TimedSnapshotter();
         typeof(PageSpreadView).GetField("_snapshotter", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(page.FindByName<PageSpreadView>("SpreadPageView"), captureTimings);
-        foreach (var name in new[] { "ContentPageView", "BacksidePageView" })
-            typeof(PageCurlView).GetField("_snapshotter", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .SetValue(page.FindByName<PageCurlView>(name), captureTimings);
+        // D1: the Backside scene is folded into Single; Content is the only PageCurlView.
+        typeof(PageCurlView).GetField("_snapshotter", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(page.FindByName<PageCurlView>("ContentPageView"), captureTimings);
         window.Width = 1728;
         window.Height = 1000;
         window.Page = page;
         await Task.Delay(500);
         await Check_theme_contrast(page, results);
-        Invoke(page, "OnSceneClicked", new Button { CommandParameter = "Backside" }, EventArgs.Empty);
+        // D1: the Backside scene's Page back is Single's Page back.
+        SelectScene(page, SinglePageBack);
         await Task.Delay(250);
-        var backside = page.FindByName<PageCurlView>("BacksidePageView");
-        results.Add(SemanticProperties.GetDescription(backside.BackContent)?.StartsWith("Page 2.") == true
-            ? "PASS page 01 back is page 02" : "FAIL page 01 back is unrelated content");
-        var pageFrame = (Grid)backside.Children[0];
-        // Hidden renderers are not arranged; inspect the active curl surface.
-        backside.Renderer.IsVisible = true;
-        await Task.Delay(100);
-        results.Add(ReferenceEquals(backside.Renderer.Parent, backside)
-            && Math.Abs(backside.Renderer.Width - backside.Width) < 1
-            && backside.Renderer.Width > pageFrame.Width
-            ? "PASS curl surface spans stage" : "FAIL curl surface confined to page");
-        backside.CancelInteraction();
-        Invoke(page, "OnSceneClicked", new Button { CommandParameter = "Single" }, EventArgs.Empty);
         var single = page.FindByName<PageTurnView>("SinglePageView");
+        var generated = ((DemoPageSet)typeof(MainPage).GetField("_pageSet", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(page)!).Pages;
+        results.Add(single.BacksideMode == PageBacksideMode.CustomContent && ReferenceEquals(single.BackImage, generated[1])
+            ? "PASS page 01 back is page 02" : "FAIL page 01 back is unrelated content");
+        // D1: the remaining PageCurlView (Content) carries the curl-surface check.
+        Invoke(page, "OnSceneClicked", new Button { CommandParameter = "Content" }, EventArgs.Empty);
+        await Task.Delay(250);
+        var wrapper = page.FindByName<PageCurlView>("ContentPageView");
+        var pageFrame = (Grid)wrapper.Children[0];
+        var rendererWasVisible = wrapper.Renderer.IsVisible;
+        // Hidden renderers are not arranged; inspect the active curl surface.
+        wrapper.Renderer.IsVisible = true;
+        await Task.Delay(100);
+        results.Add(ReferenceEquals(wrapper.Renderer.Parent, wrapper)
+            && Math.Abs(wrapper.Renderer.Width - wrapper.Width) < 1
+            && wrapper.Renderer.Width > pageFrame.Width
+            ? "PASS curl surface spans stage" : "FAIL curl surface confined to page");
+        wrapper.CancelInteraction();
+        wrapper.Renderer.IsVisible = rendererWasVisible;
+        SelectScene(page, "Single");
         await Task.Delay(100);
         single.PerformanceDiagnosticsEnabled = true;
         single.ResetPerformanceSnapshot();
@@ -103,15 +110,14 @@ internal static class DemoRegressionTests
         results.Add(hit?.Handle == nativeZone.Handle ? "PASS spread outer edge receives input" : "FAIL spread edge input intercepted");
         ((IButtonController)page.FindByName<Button>("SingleSceneButton")).SendClicked();
         await Idle_cancellation_does_not_render(single, results);
-        Backside_scene_reuses_unchanged_content(page, results);
+        Single_page_back_reuses_unchanged_content(page, results);
         await Rapid_scene_switches(page, results, captureTimings);
         page.FindByName<Switch>("ReduceMotionSwitch").IsToggled = true;
-        foreach (var scene in new[] { "Single", "Spread", "Content", "Backside" })
+        foreach (var scene in Scenes)
         {
-            Invoke(page, "OnSceneClicked", new Button { CommandParameter = scene }, EventArgs.Empty);
+            SelectScene(page, scene);
             await Task.Delay(300);
             if (scene == "Content") await page.FindByName<PageCurlView>("ContentPageView").RefreshSnapshotAsync();
-            if (scene == "Backside") await page.FindByName<PageCurlView>("BacksidePageView").RefreshSnapshotAsync();
             await WaitUntilAsync(() => page.FindByName<Button>("NextButton").IsEnabled);
             Invoke(page, "RequestTurn", PageTurnDirection.Forward);
             var status = page.FindByName<Label>("StatusLabel").Text;
@@ -232,9 +238,10 @@ internal static class DemoRegressionTests
                     ((IView)page).Measure(600, 750);
                     ((IView)page).Arrange(new Rect(0, 0, 600, 750));
                 }
-                foreach (var scene in new[] { "Single", "Spread", "Content", "Backside" })
+                foreach (var scene in Scenes)
                 {
-                    ((IButtonController)page.FindByName<Button>((compact ? "Mobile" : "") + scene + "SceneButton")).SendClicked();
+                    SelectBack(page, scene);
+                    ((IButtonController)page.FindByName<Button>((compact ? "Mobile" : "") + SceneName(scene) + "SceneButton")).SendClicked();
                     var previous = page.FindByName<Button>(compact ? "MobilePreviousButton" : "PreviousButton");
                     var next = page.FindByName<Button>(compact ? "MobileNextButton" : "NextButton");
                     var counter = page.FindByName<Label>("PageCounterLabel");
@@ -247,8 +254,8 @@ internal static class DemoRegressionTests
                         if (scene == "Spread")
                             await WaitUntilAsync(() => (counter.Text == counters[0] || spread.CanTurnBackward)
                                 && (counter.Text == counters[^1] || spread.CanTurnForward));
-                        else if (scene is "Content" or "Backside")
-                            await WaitUntilAsync(() => SnapshotReady(page.FindByName<PageCurlView>($"{scene}PageView")));
+                        else if (scene == "Content")
+                            await WaitUntilAsync(() => SnapshotReady(page.FindByName<PageCurlView>("ContentPageView")));
                     }
                     await Ready();
                     // Earlier suites leave different page indices. Normalize through real commands.
@@ -474,22 +481,26 @@ internal static class DemoRegressionTests
             : $"FAIL idle cancellation requested {renderer.PerformanceSnapshot.FrameCount} redundant paints");
     }
 
-    private static void Backside_scene_reuses_unchanged_content(MainPage page, List<string> results)
+    // D1: the former Backside scene's content-reuse check, on Single's Page back.
+    private static void Single_page_back_reuses_unchanged_content(MainPage page, List<string> results)
     {
-        ((IButtonController)page.FindByName<Button>("BacksideSceneButton")).SendClicked();
-        var backside = page.FindByName<PageCurlView>("BacksidePageView");
-        var front = backside.FrontContent;
-        var back = backside.BackContent;
+        SelectBack(page, SinglePageBack);
         ((IButtonController)page.FindByName<Button>("SingleSceneButton")).SendClicked();
-        ((IButtonController)page.FindByName<Button>("BacksideSceneButton")).SendClicked();
-        results.Add(ReferenceEquals(front, backside.FrontContent) && ReferenceEquals(back, backside.BackContent)
-            ? "PASS scene re-entry retains unchanged Backside content"
-            : "FAIL scene re-entry rebuilds unchanged Backside content");
+        var single = page.FindByName<PageTurnView>("SinglePageView");
+        var front = single.FrontImage;
+        var back = single.BackImage;
+        ((IButtonController)page.FindByName<Button>("SpreadSceneButton")).SendClicked();
+        ((IButtonController)page.FindByName<Button>("SingleSceneButton")).SendClicked();
+        results.Add(front is not null && back is not null && !ReferenceEquals(front, back)
+            && ReferenceEquals(front, single.FrontImage) && ReferenceEquals(back, single.BackImage)
+            ? "PASS scene re-entry retains unchanged Single page back"
+            : "FAIL scene re-entry rebuilds unchanged Single page back");
+        SelectBack(page, "Single");
     }
 
     private static async Task Rapid_scene_switches(MainPage page, List<string> results, TimedSnapshotter captures)
     {
-        string[] scenes = ["Single", "Spread", "Content", "Backside"];
+        var scenes = Scenes;
         page.FindByName<Switch>("ReduceMotionSwitch").IsToggled = false;
         foreach (var delay in new[] { 0, 16, 80, -1 })
         {
@@ -497,27 +508,29 @@ internal static class DemoRegressionTests
             {
                 var source = scenes[index];
                 var destination = scenes[(index + 1) % scenes.Length];
-                ((IButtonController)page.FindByName<Button>($"{source}SceneButton")).SendClicked();
-                if (source is "Content" or "Backside")
-                    await WaitUntilAsync(() => SnapshotReady(page.FindByName<PageCurlView>($"{source}PageView")));
+                SelectBack(page, source);
+                ((IButtonController)page.FindByName<Button>($"{SceneName(source)}SceneButton")).SendClicked();
+                if (source == "Content")
+                    await WaitUntilAsync(() => SnapshotReady(page.FindByName<PageCurlView>("ContentPageView")));
                 var next = page.FindByName<Button>("NextButton");
                 var previous = page.FindByName<Button>("PreviousButton");
                 await WaitUntilAsync(() => next.IsEnabled || previous.IsEnabled);
                 var renderer = source switch
                 {
-                    "Single" => page.FindByName<PageTurnView>("SinglePageView"),
                     "Spread" => page.FindByName<PageSpreadView>("SpreadPageView").Overlay,
-                    _ => page.FindByName<PageCurlView>($"{source}PageView").Renderer,
+                    "Content" => page.FindByName<PageCurlView>("ContentPageView").Renderer,
+                    _ => page.FindByName<PageTurnView>("SinglePageView"),
                 };
                 ((IButtonController)(next.IsEnabled ? next : previous)).SendClicked();
                 Require(renderer.Controller.Snapshot.State == PageTurnState.Settling,
                     $"{source} rapid-switch probe did not start a turn.");
                 if (delay < 0) await WaitUntilAsync(() => renderer.Controller.Snapshot.State == PageTurnState.Idle);
                 else if (delay > 0) await Task.Delay(delay);
+                SelectBack(page, destination);
                 var count = captures.Count;
                 var captureTime = captures.TotalMilliseconds;
                 var watch = Stopwatch.StartNew();
-                ((IButtonController)page.FindByName<Button>($"{destination}SceneButton")).SendClicked();
+                ((IButtonController)page.FindByName<Button>($"{SceneName(destination)}SceneButton")).SendClicked();
                 var handler = watch.Elapsed.TotalMilliseconds;
                 await FirstDispatchAfterAsync(watch, handler + 1);
                 var dispatch = watch.Elapsed.TotalMilliseconds;
@@ -584,6 +597,25 @@ internal static class DemoRegressionTests
             return _capture.Task;
         }
         public void Finish(SKImage image) => _capture.SetResult(image);
+    }
+
+    // D1 folded the Backside scene into Single: the former Backside entries
+    // run on Single with its Page back (the Backside scene's mode); plain
+    // Single keeps its default, the front reversed (Mirror).
+    private const string SinglePageBack = "Single (Page back)";
+    private static readonly string[] Scenes = ["Single", "Spread", "Content", SinglePageBack];
+    private static string SceneName(string scene) => scene == SinglePageBack ? "Single" : scene;
+
+    private static void SelectBack(MainPage page, string scene)
+    {
+        if (SceneName(scene) == "Single")
+            ((IButtonController)page.FindByName<Button>(scene == SinglePageBack ? "CustomBackButton" : "MirrorBackButton")).SendClicked();
+    }
+
+    private static void SelectScene(MainPage page, string scene)
+    {
+        SelectBack(page, scene);
+        Invoke(page, "OnSceneClicked", new Button { CommandParameter = SceneName(scene) }, EventArgs.Empty);
     }
 
     private static void Invoke(MainPage page, string name, params object?[] args) =>

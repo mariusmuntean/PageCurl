@@ -7,7 +7,8 @@ description: Use when changing the PageCurl demo presentation, page copy, access
 
 Read `README.md`, `docs/testing.md` and `docs/requirements.md`. Use the
 `pagecurl-maui-validation` skill for the build and native assertion commands.
-Preserve the four scenes and the common completion path.
+Preserve the scenes (Single with its page-back choices, Spread, Content,
+Benchmark) and the common completion path.
 
 ## Before changes
 
@@ -30,8 +31,10 @@ failures, and UI-replay tests for missed or incorrectly reported interactions.
    dynamic code generation; the runtime disallows it. The replay uses only
    documented `cua` APIs.
 3. Run `runPageCurlChecks(cua, absoluteAppPath, [[sceneLabel, isSpread]])` one
-   scene per bounded call. Check all four scenes: Single, Spread, Content,
-   Backside. It checks both endpoints and directions and restores reduced motion.
+   scene per bounded call. Check Single, Spread and Content, and Single with its
+   Page back (`[['01  Single', false, 'Page']]`, the former Backside scene). It
+   checks both endpoints and directions and restores reduced motion and
+   Single's default (Mirror) back.
 4. Run `runPageCurlLiveContentCheck(cua, absoluteAppPath)` and
    `runPageCurlAccessibilityCheck(cua, absoluteAppPath)`. Inspect actual roles
    and labels, rather than inferring accessibility from visible text.

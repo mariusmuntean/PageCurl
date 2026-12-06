@@ -138,15 +138,17 @@ setting disables haptics. Unsupported platforms silently skip feedback.
 
 ## Showcase scenes
 
-The shell contains four scenes:
+The shell contains these scenes (trimmed by plan item D1 in 0.2.0):
 
 1. **Single page:** forward/backward paging, every edge/corner anchor, threshold
-   slider, flicks, and aspect ratio.
+   slider, flicks, aspect ratio, and the page back: mirrored/dim front,
+   solid color, or the next page (custom content). This replaced a separate
+   Backside scene.
 2. **Book spread:** right-page forward and left-page backward turns with a soft
    gutter shadow.
-3. **Content:** image, interactive MAUI `ContentView`, and video/poster snapshot
-   examples.
-4. **Backside:** mirrored/dim, solid-color, and custom-content backsides.
+3. **Content:** interactive MAUI `ContentView` and video/poster snapshot
+   examples. An image example was dropped because Single already shows images.
+4. **Benchmark:** the performance scene (plan item D3).
 
 Single's shared anchor picker demonstrates all four edges and all four corners;
 a separate corner-only scene would duplicate that capability.

@@ -9,7 +9,7 @@ using static PageCurl.Apple.Tests.NativeTestSupport;
 namespace PageCurl.Apple.Tests;
 
 // Plan item D3: the Benchmark scene (the plan's Benchmark scene) owns one renderer, created on first
-// open, whose pickers change only that renderer; the four showcase scenes and
+// open, whose pickers change only that renderer; the other scenes and
 // their overlay switches keep their own settings.
 internal static class BenchmarkSceneTests
 {
@@ -50,7 +50,7 @@ internal static class BenchmarkSceneTests
         Click(page, "BenchmarkSceneButton");
         var view = page.BenchmarkPageView;
         Require(view is not null && view.IsVisible && ReferenceEquals(view.Parent, stage)
-                && new[] { "SinglePageView", "SpreadPageView", "ContentPageView", "BacksidePageView" }.All(name => !page.FindByName<View>(name).IsVisible),
+                && new[] { "SinglePageView", "SpreadPageView", "ContentPageView" }.All(name => !page.FindByName<View>(name).IsVisible),
             "Opening the Benchmark scene did not show its own renderer alone.");
         Require(overlay.IsVisible && !page.FindByName<Switch>("PerformanceSwitch").IsToggled && view!.PerformanceDiagnosticsEnabled && !single.PerformanceDiagnosticsEnabled,
             "The Benchmark scene did not show the overlay for its renderer.");
@@ -63,7 +63,7 @@ internal static class BenchmarkSceneTests
         page.FindByName<Picker>("BenchmarkLightingPicker").SelectedIndex = 2;
         Require(view!.RenderBackend == PageRenderBackend.Gpu && view.GpuApi == PageGpuApi.Metal && view.LightingQuality == PageLightingQuality.Shader,
             $"The pickers requested {view.RenderBackend}, {view.GpuApi}, {view.LightingQuality}.");
-        Require(Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
+        Require(Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
             $"The Benchmark pickers changed the other scenes: {Settings(renderers)}.");
 
         var front = view.FrontImage;
@@ -115,14 +115,14 @@ internal static class BenchmarkSceneTests
         Click(page, "SingleSceneButton");
         Require(!adaptive.IsVisible && !overlay.IsVisible && !adaptive.PerformanceDiagnosticsEnabled && single.IsVisible,
             "Leaving the Benchmark scene left its renderer or the overlay shown.");
-        Require(Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto" && single.Options.Tessellation == PageMeshTessellation.Auto,
+        Require(Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto" && single.Options.Tessellation == PageMeshTessellation.Auto,
             $"The other scenes changed: {Settings(renderers)}.");
         results.Add("PASS D3 leaving the Benchmark scene hides its renderer and the overlay and keeps the other scenes' settings");
         window.Page = new ContentPage();
     }
 
     // PAGECURL_DEMO_SCENE=Benchmark applies the launch variables to the
-    // scene's pickers, not to the four showcase scenes.
+    // scene's pickers, not to the other scenes.
     private static void Launch_environment_opens_the_scene_with_its_settings(List<string> results)
     {
         var saved = LaunchVariables.ToDictionary(name => name, Environment.GetEnvironmentVariable);
@@ -142,7 +142,7 @@ internal static class BenchmarkSceneTests
                 $"The launch variables requested {view.Options.Tessellation}, {view.RenderBackend}, {view.GpuApi}, {view.LightingQuality}.");
             var renderers = SceneRenderers(page);
             Require(!page.FindByName<Switch>("PerformanceSwitch").IsToggled
-                    && Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
+                    && Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
                 $"The launch variables changed the other scenes: {Settings(renderers)}.");
             results.Add("PASS D3 PAGECURL_DEMO_SCENE=Benchmark applies the mesh, drawing, graphics view and lighting variables to the scene");
         }
@@ -157,7 +157,6 @@ internal static class BenchmarkSceneTests
         page.FindByName<PageTurnView>("SinglePageView"),
         page.FindByName<PageSpreadView>("SpreadPageView").Overlay,
         page.FindByName<PageCurlView>("ContentPageView").Renderer,
-        page.FindByName<PageCurlView>("BacksidePageView").Renderer,
     };
 
     private static string Settings(IEnumerable<PageTurnView> renderers) =>

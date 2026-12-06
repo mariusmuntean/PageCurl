@@ -44,8 +44,9 @@ Use the [platform matrix](platforms.md) to distinguish build coverage from
 runtime and hardware validation. See the [quick start](getting-started.md)
 for package installation and a working example.
 
-The sample includes Single, Spread, Content and Backside scenes, a live counter,
-local video, anchor choices, reduced motion and page-turn commands.
+The sample includes Single, Spread, Content and Benchmark scenes, page-back
+choices, a live counter, local video, anchor choices, reduced motion and
+page-turn commands.
 
 Browse the [source](https://github.com/mariusmuntean/PageCurl) or
 [report an issue](https://github.com/mariusmuntean/PageCurl/issues).

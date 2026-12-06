@@ -118,23 +118,22 @@ internal static class MetalDefaultNativeTests
             page.FindByName<PageTurnView>("SinglePageView"),
             page.FindByName<PageSpreadView>("SpreadPageView").Overlay,
             page.FindByName<PageCurlView>("ContentPageView").Renderer,
-            page.FindByName<PageCurlView>("BacksidePageView").Renderer,
         };
         string Apis() => string.Join(",", renderers.Select(renderer => renderer.GpuApi));
-        Require(Apis() == "Auto,Auto,Auto,Auto", $"The demo starts with {Apis()}.");
+        Require(Apis() == "Auto,Auto,Auto", $"The demo starts with {Apis()}.");
         overlay.IsToggled = true;
-        Require(page.FindByName<Grid>("MetalRenderingOption").IsVisible && Apis() == "Auto,Auto,Auto,Auto",
+        Require(page.FindByName<Grid>("MetalRenderingOption").IsVisible && Apis() == "Auto,Auto,Auto",
             $"Showing the overlay changed the GPU views to {Apis()}.");
         metal.IsToggled = true;
-        Require(Apis() == "Metal,Metal,Metal,Metal", $"Metal drawing on requested {Apis()}.");
+        Require(Apis() == "Metal,Metal,Metal", $"Metal drawing on requested {Apis()}.");
         metal.IsToggled = false;
-        Require(Apis() == "OpenGL,OpenGL,OpenGL,OpenGL", $"Metal drawing off requested {Apis()}.");
+        Require(Apis() == "OpenGL,OpenGL,OpenGL", $"Metal drawing off requested {Apis()}.");
         overlay.IsToggled = false;
-        Require(Apis() == "Auto,Auto,Auto,Auto", $"Hiding the overlay left {Apis()}.");
+        Require(Apis() == "Auto,Auto,Auto", $"Hiding the overlay left {Apis()}.");
         overlay.IsToggled = true;
         metal.IsToggled = true;
         overlay.IsToggled = false;
-        Require(!metal.IsToggled && Apis() == "Auto,Auto,Auto,Auto", $"Hiding the overlay with Metal on left {Apis()}.");
+        Require(!metal.IsToggled && Apis() == "Auto,Auto,Auto", $"Hiding the overlay with Metal on left {Apis()}.");
         results.Add("PASS R6 demo Metal drawing chooses Metal or OpenGL explicitly while the overlay shows and Auto otherwise");
     }
 

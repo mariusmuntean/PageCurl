@@ -8,6 +8,8 @@ vm.runInContext(fs.readFileSync(`${__dirname}/pagecurl-checks.js`, 'utf8'), cont
 function fixture(brokenBoundary = false, initialMotion = false) {
     let page = 1;
     let reduced = initialMotion;
+    let back = 'Mirror';
+    const backs = [];
     const app = {
         async getAXState() {
             return [
@@ -16,15 +18,18 @@ function fixture(brokenBoundary = false, initialMotion = false) {
                 `2 button${page === 8 && brokenBoundary !== 'last' ? ' (disabled)' : ''} Description: Next,`,
                 `3 text Description: ${String(page).padStart(2, '0')} / 08,`,
                 `4 switch Description: Reduce page-turn motion, Value: ${Number(reduced)},`,
+                '5 button Description: Mirror,',
+                '6 button Description: Page,',
             ].join('\n');
         },
         async click(index) {
             if (index === 1) page = Math.max(1, page - 1);
             if (index === 2) page = Math.min(8, page + 1);
             if (index === 4) reduced = !reduced;
+            if (index === 5 || index === 6) backs.push(back = index === 5 ? 'Mirror' : 'Page');
         },
     };
-    return { cua: { getApp: async () => app }, reduced: () => reduced };
+    return { cua: { getApp: async () => app }, reduced: () => reduced, back: () => back, backs };
 }
 
 test('navigation checks accept valid boundaries and restore motion', async () => {
@@ -34,6 +39,15 @@ test('navigation checks accept valid boundaries and restore motion', async () =>
         assert.equal(results.length, 7);
         assert.equal(fake.reduced(), initialMotion);
     }
+});
+
+test('a Single page back is chosen for its journey and restored to Mirror', async () => {
+    const fake = fixture();
+    const results = await context.runPageCurlChecks(fake.cua, '/demo.app', [['01  Single', false, 'Page']]);
+    assert.equal(results.length, 7);
+    assert.ok(results.every(result => result.includes('01  Single (Page back)')));
+    assert.deepEqual(fake.backs, ['Page', 'Mirror']);
+    assert.equal(fake.back(), 'Mirror');
 });
 
 test('unchanged counter cannot hide an enabled boundary button', async () => {
