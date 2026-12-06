@@ -46,7 +46,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | done 7e62b9a (not device-verified) |
 | D5 | 3 Samples | Calendar flip (top anchor) | D1 | done 7062248 (not device-verified) |
-| D6 | 3 Samples | Magazine spread with full-bleed images | D1 | todo |
+| D6 | 3 Samples | Magazine spread with full-bleed images | D1 | done 871810a (not device-verified) |
 | D7 | 3 Samples | Book reader with real paginated text | D1, D6 | todo |
 | D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | todo |
 | X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | todo — **Gate** |
@@ -512,6 +512,17 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 
 - `PageSpreadView` with full-bleed photos crossing the gutter. Use only media
   with a compatible license and add it to `THIRD-PARTY-NOTICES.md`.
+- **Status note (2026-12-07):** done in `871810a`. New scene "07  Magazine":
+  a `PageSpreadView` issue of four stories, one full-bleed picture per spread
+  split at the fold, so the turning sheet carries the next picture's left
+  half. Pictures are drawn in code (no bundled or downloaded media; recorded
+  in `THIRD-PARTY-NOTICES.md` as the project's own). Reusable for D7:
+  `LazyImageSet` and `ImageSliceView`. Created on first open (a launch keeps
+  one GPU surface); Anchor and Page shape hidden there. New native suite
+  `magazine-spread` (4 PASS, about 2.8 s) compares the turned snapshots with
+  the picture halves; no existing check changed and no library change. App
+  size: APK +57 KB, Mac Catalyst +126 KB. See
+  `docs/validation/d6-2026-12/README.md`.
 
 ### D7 — Book reader
 
