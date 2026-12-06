@@ -73,13 +73,24 @@ jobs:
       - name: Build native regression fixture
         run: dotnet build tests/PageCurl.Apple.Tests/PageCurl.Apple.Tests.csproj -c Release -f net10.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64
       - name: Run native regression assertions
-        run: python3 tools/run-native-fixture.py tests/PageCurl.Apple.Tests/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/PageCurl.Apple.Tests.app/Contents/MacOS/PageCurl.Apple.Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .artifacts
+          # Runner load evidence for the timing checks: load average and the
+          # busiest processes every 2 s while the fixture runs.
+          (set +eo pipefail; while true; do echo "== $(date -u +%T) load $(sysctl -n vm.loadavg)"; ps -Ao pcpu=,pid=,comm= -r | head -8; sleep 2; done) > .artifacts/runner-load.log 2>&1 &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true' EXIT
+          python3 tools/run-native-fixture.py tests/PageCurl.Apple.Tests/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/PageCurl.Apple.Tests.app/Contents/MacOS/PageCurl.Apple.Tests
       - name: Retain native assertion evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: native-assertions
-          path: .artifacts/native-tests.log
+          path: |
+            .artifacts/native-tests.log
+            .artifacts/runner-load.log
           include-hidden-files: true
           if-no-files-found: warn
       - name: Build iOS simulator demo
