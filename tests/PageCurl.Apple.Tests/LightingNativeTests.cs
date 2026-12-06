@@ -80,6 +80,7 @@ internal static class LightingNativeTests
 
     private static void MetalFramesMatchTheCpuReference(GRContext context, List<string> results)
     {
+        var watch = Stopwatch.StartNew();
         var info = new SKImageInfo(CompareWidth, CompareHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var front = CreatePage(CompareWidth, CompareHeight, new SKColor(0xFF, 0xFC, 0xF2), new SKColor(0x1C, 0x2A, 0x48));
         using var under = CreatePage(CompareWidth, CompareHeight, new SKColor(0xFF, 0xF0, 0xF0), new SKColor(0x5A, 0x16, 0x16));
@@ -128,7 +129,8 @@ internal static class LightingNativeTests
             foreach (var renderer in new[] { lit, vertex, reference, vertexReference }) renderer.ReleaseResources();
         }
 
-        results.Add("PASS R7 Metal draws shader lighting only when asked and matches the CPU lighting reference: " + string.Join("; ", summary));
+        results.Add(string.Create(CultureInfo.InvariantCulture,
+            $"PASS R7 Metal draws shader lighting only when asked and matches the CPU lighting reference ({watch.ElapsedMilliseconds} ms): ") + string.Join("; ", summary));
     }
 
     // Lit against vertex-lit frames on the same Metal surface, interleaved.
@@ -187,58 +189,58 @@ internal static class LightingNativeTests
     }
 
     // The shipped paint path: SkiaSharp's GPU view (Metal on Mac Catalyst)
-    // passes its context, so Shader lights the frames and Auto does not.
+    // passes its context, so Auto leaves active frames unlit and Shader, set
+    // on the same view, lights them.
     private static async Task ViewLightsOnlyWhenAskedOnTheGpu(Window window, List<string> results)
     {
-        using var front = CreatePage(300, 400, SKColors.White, SKColors.SteelBlue);
-        using var under = CreatePage(300, 400, SKColors.White, SKColors.IndianRed);
+        var watch = Stopwatch.StartNew();
+        using var front = CreatePage(150, 200, SKColors.White, SKColors.SteelBlue);
+        using var under = CreatePage(150, 200, SKColors.White, SKColors.IndianRed);
         var host = new Grid
         {
-            WidthRequest = 300,
-            HeightRequest = 400,
+            WidthRequest = 150,
+            HeightRequest = 200,
             HorizontalOptions = LayoutOptions.Start,
             VerticalOptions = LayoutOptions.Start,
         };
         window.Page = new ContentPage { Content = host };
-        foreach (var quality in new[] { PageLightingQuality.Shader, PageLightingQuality.Auto })
+        var view = new PageTurnView { FrontImage = front, UnderPageImage = under };
+        var activeGpuFrames = 0;
+        var litFrames = 0;
+        EventHandler<SKPaintGLSurfaceEventArgs> onPaint = (_, e) =>
         {
-            var view = new PageTurnView { FrontImage = front, UnderPageImage = under, LightingQuality = quality };
-            var activeGpuFrames = 0;
-            var litFrames = 0;
-            EventHandler<SKPaintGLSurfaceEventArgs> onPaint = (_, e) =>
-            {
-                if (e.Surface.Context is not GRContext || view.Controller.Snapshot.State == PageTurnState.Idle) return;
-                activeGpuFrames++;
-                if (view.PageRenderer.LastFrameUsedShaderLighting) litFrames++;
-            };
-            view.PaintSurface += onPaint;
-            try
-            {
-                host.Children.Clear();
-                host.Children.Add(view);
-                await WaitUntilAsync(() => view.LastContentViewport.Size.X > 0);
-                var size = view.LastContentViewport.Size;
-                Require(view.Controller.BeginDrag(new Vector2(size.X - 1, size.Y * 0.6f), size, PageAnchor.Auto), "Drag did not start.");
-                view.Controller.UpdateDrag(new Vector2(size.X * 0.45f, size.Y * 0.5f));
-                view.InvalidateSurface();
-                await WaitUntilAsync(() => activeGpuFrames > 0);
-                var expectLit = quality == PageLightingQuality.Shader;
-                Require(
-                    (litFrames == activeGpuFrames) == expectLit && (litFrames == 0) == !expectLit,
-                    $"{quality}: {litFrames} of {activeGpuFrames} active GPU frames were lit.");
-                Require(
-                    view.ActiveLightingQuality == (expectLit ? PageLightingQuality.Shader : PageLightingQuality.Vertex),
-                    $"{quality}: ActiveLightingQuality is {view.ActiveLightingQuality}.");
-                view.Controller.Cancel(animate: false);
-            }
-            finally
-            {
-                view.PaintSurface -= onPaint;
-                host.Children.Clear();
-            }
+            if (e.Surface.Context is not GRContext || view.Controller.Snapshot.State == PageTurnState.Idle) return;
+            activeGpuFrames++;
+            if (view.PageRenderer.LastFrameUsedShaderLighting) litFrames++;
+        };
+        view.PaintSurface += onPaint;
+        try
+        {
+            host.Children.Add(view);
+            await WaitUntilAsync(() => view.LastContentViewport.Size.X > 0);
+            var size = view.LastContentViewport.Size;
+            Require(view.Controller.BeginDrag(new Vector2(size.X - 1, size.Y * 0.6f), size, PageAnchor.Auto), "Drag did not start.");
+            view.Controller.UpdateDrag(new Vector2(size.X * 0.45f, size.Y * 0.5f));
+            view.InvalidateSurface();
+            await WaitUntilAsync(() => activeGpuFrames > 0);
+            Require(litFrames == 0 && view.ActiveLightingQuality == PageLightingQuality.Vertex,
+                $"Auto: {litFrames} of {activeGpuFrames} active GPU frames were lit ({view.ActiveLightingQuality}).");
+
+            view.LightingQuality = PageLightingQuality.Shader;
+            var before = activeGpuFrames;
+            await WaitUntilAsync(() => activeGpuFrames > before);
+            Require(litFrames == activeGpuFrames - before && view.ActiveLightingQuality == PageLightingQuality.Shader,
+                $"Shader: {litFrames} of {activeGpuFrames - before} active GPU frames were lit ({view.ActiveLightingQuality}).");
+            view.Controller.Cancel(animate: false);
+        }
+        finally
+        {
+            view.PaintSurface -= onPaint;
+            host.Children.Clear();
         }
 
-        results.Add("PASS R7 a PageTurnView on SkiaSharp's GPU view lights active frames with Shader and not with Auto");
+        results.Add(string.Create(CultureInfo.InvariantCulture,
+            $"PASS R7 a PageTurnView on SkiaSharp's GPU view leaves active frames unlit with Auto and lights them with Shader ({watch.ElapsedMilliseconds} ms)"));
     }
 
     private static IEnumerable<Turn> Turns(int width, int height)
