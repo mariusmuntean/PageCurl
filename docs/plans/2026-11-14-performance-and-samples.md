@@ -43,7 +43,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166) |
 | D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | todo (independent of G/R) |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | todo |
-| D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | todo |
+| D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | todo |
 | D5 | 3 Samples | Calendar flip (top anchor) | D1 | todo |
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | todo |
@@ -460,6 +460,14 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 
 - Promote the S6 overlay into a scene with toggles for mesh mode (G4), backend
   (R4/R5), lighting (R7) and the scripted turn run.
+- **Status note (2026-12-06):** implemented in `33d7cc3`, recorded in
+  `ef37274`. The scene is labelled "Benchmark" ("05  Performance" does not
+  fit the scene rail). Its renderer is created on first open, so the four
+  existing scenes and their checks are unchanged (D1 untouched). Pickers for
+  mesh, drawing, graphics view and lighting apply to that renderer only and
+  keep "Automatic" (today's defaults) as the start; `PAGECURL_DEMO_SCENE=Benchmark`
+  scripts it. The record holds the device procedure for the G4, R6 and R7
+  gates. See `docs/validation/d3-2026-12/README.md`.
 
 ### D4 — Peel to reveal
 
