@@ -45,7 +45,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | done 64f6afe (not device-verified) |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | done 7e62b9a (not device-verified) |
-| D5 | 3 Samples | Calendar flip (top anchor) | D1 | todo |
+| D5 | 3 Samples | Calendar flip (top anchor) | D1 | done 7062248 (not device-verified) |
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | todo |
 | D7 | 3 Samples | Book reader with real paginated text | D1, D6 | todo |
 | D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | todo |
@@ -498,6 +498,15 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 ### D5 — Calendar flip
 
 - Top-anchored month pages flipping upward; demonstrates vertical anchors.
+- **Status note (2026-12-06):** done in `7062248`. New scene "06  Calendar":
+  2027 month pages bound at `PageAnchor.Top`; a bottom-edge drag flips the
+  month up over the binding, Next/Previous walk the year on the shared
+  completion path. Created on first open (a launch keeps one GPU surface);
+  months drawn when first shown; Anchor and Page shape hidden there. The
+  compact scene row now scrolls the selected button fully into view. New
+  native suite `calendar-flip` (5 PASS, about 1.2 s, including 320/390/600
+  point window checks of the scene row); no existing check changed and no
+  library change. See `docs/validation/d5-2026-12/README.md`.
 
 ### D6 — Magazine spread
 
