@@ -40,6 +40,8 @@ public partial class MainPage : ContentPage
         [ShowcaseScene.Benchmark] = new(PageCount),
         // The note, then the answer under it.
         [ShowcaseScene.Peel] = new(2),
+        // January to December.
+        [ShowcaseScene.Calendar] = new(CalendarCopy.Months.Count),
     };
     private readonly PageSpreadNavigationState _spreadNavigation = new(PageCount);
     private readonly PageTurnHaptics _haptics = new();
@@ -86,6 +88,16 @@ public partial class MainPage : ContentPage
     private PageTurnView? _peelView;
     private PeelNoteImages? _peelImages;
 
+    // The Calendar scene (plan item D5): month pages bound along the top
+    // edge, so a drag from the bottom edge flips the month up and over the
+    // binding. Created on first open; its anchor and page shape are fixed, so
+    // the Anchor and Page shape options do not apply. The demo owns the
+    // month images (drawn when first shown) and disposes them when the page
+    // goes away.
+    internal const PageAnchor CalendarAnchor = PageAnchor.Top;
+    private PageTurnView? _calendarView;
+    private CalendarPageImages? _calendarImages;
+
     public MainPage()
     {
         InitializeComponent();
@@ -113,6 +125,8 @@ public partial class MainPage : ContentPage
         HapticsSwitch.IsToggled = PageTurnHaptics.IsMobilePlatform;
         _haptics.Enabled = HapticsSwitch.IsToggled;
         SizeChanged += OnPageSizeChanged;
+        MobileSceneScroll.SizeChanged += (_, _) => RevealSelectedSceneButton();
+        MobileSceneRow.SizeChanged += (_, _) => RevealSelectedSceneButton();
         _performance.Updated += (_, _) => UpdatePerformanceOverlay();
         EnsureResources();
         SelectScene(ShowcaseScene.Single);
@@ -218,6 +232,8 @@ public partial class MainPage : ContentPage
         _pageSet = null;
         _peelImages?.Dispose();
         _peelImages = null;
+        _calendarImages?.Dispose();
+        _calendarImages = null;
         base.OnDisappearing();
     }
 
@@ -274,17 +290,19 @@ public partial class MainPage : ContentPage
         if (scene == ShowcaseScene.Content) EnsureContentView();
         if (scene == ShowcaseScene.Benchmark) EnsureBenchmarkView();
         if (scene == ShowcaseScene.Peel) EnsurePeelView();
+        if (scene == ShowcaseScene.Calendar) EnsureCalendarView();
         if (_spreadView is not null) _spreadView.IsVisible = scene == ShowcaseScene.Spread;
         if (_contentView is not null) _contentView.IsVisible = scene == ShowcaseScene.Content;
         if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
         if (_peelView is not null) _peelView.IsVisible = scene == ShowcaseScene.Peel;
+        if (_calendarView is not null) _calendarView.IsVisible = scene == ShowcaseScene.Calendar;
         UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
         BacksideOptions.IsVisible = scene == ShowcaseScene.Single;
         BenchmarkOptions.IsVisible = scene == ShowcaseScene.Benchmark;
         PerformanceSwitchGroup.IsVisible = scene != ShowcaseScene.Benchmark;
-        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel);
-        RatioOptions.IsVisible = scene != ShowcaseScene.Peel;
+        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel or ShowcaseScene.Calendar);
+        RatioOptions.IsVisible = scene is not (ShowcaseScene.Peel or ShowcaseScene.Calendar);
         SceneTitleLabel.Text = scene switch
         {
             ShowcaseScene.Single => "One page",
@@ -292,6 +310,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Content => "Live content",
             ShowcaseScene.Benchmark => "Benchmark",
             ShowcaseScene.Peel => "Peel to reveal",
+            ShowcaseScene.Calendar => "Calendar flip",
             _ => "Page curl",
         };
         OptionsTitleLabel.Text = scene switch
@@ -300,6 +319,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => "Spread options",
             ShowcaseScene.Benchmark => "Benchmark options",
             ShowcaseScene.Peel => "Note options",
+            ShowcaseScene.Calendar => "Calendar options",
             _ => "Page options",
         };
         PageHintLabel.Text = scene switch
@@ -308,6 +328,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Content => "Use the live view, then curl from its edge.",
             ShowcaseScene.Benchmark => "Turn pages and watch the frame times.",
             ShowcaseScene.Peel => "Peel the note from its lower-right corner.",
+            ShowcaseScene.Calendar => "Lift the bottom edge up over the top.",
             _ => "Drag from any free edge or corner.",
         };
         DetailLabel.Text = scene switch
@@ -316,14 +337,52 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Content => "Choose View or Video in Options.",
             ShowcaseScene.Benchmark => "Choose the mesh, drawing and lighting in Options, then turn 20 pages.",
             ShowcaseScene.Peel => "Its top-left corner stays stuck. Peel past halfway, or use Next, to see the answer.",
+            ShowcaseScene.Calendar => "The top edge stays bound. Lift from the right half for the next month, or the left half for the previous one.",
             _ => "The page follows the pointer without stretching.",
         };
 
         UpdateActiveSceneContent();
         UpdateSelectionStyles();
+        RevealSelectedSceneButton();
         if (_isCompact)
         {
             SetMobileOptionsOpen(false);
+        }
+    }
+
+    private Button MobileSceneButton(ShowcaseScene scene) => scene switch
+    {
+        ShowcaseScene.Spread => MobileSpreadSceneButton,
+        ShowcaseScene.Content => MobileContentSceneButton,
+        ShowcaseScene.Benchmark => MobileBenchmarkSceneButton,
+        ShowcaseScene.Peel => MobilePeelSceneButton,
+        ShowcaseScene.Calendar => MobileCalendarSceneButton,
+        _ => MobileSingleSceneButton,
+    };
+
+    // Compact layout: scroll the scene row so the selected button is fully
+    // visible (SceneRowScroll). Runs again when the row is laid out, so a
+    // scene chosen before layout (a launch variable) is revealed too.
+    private void RevealSelectedSceneButton()
+    {
+        if (!_isCompact) return;
+        var button = MobileSceneButton(_scene);
+        var viewport = MobileSceneScroll.Width;
+        if (viewport <= 0 || button.Width <= 0) return;
+        var target = SceneRowScroll.OffsetToReveal(MobileSceneScroll.ScrollX, viewport, MobileSceneRow.Width, button.X, button.Width);
+        if (Math.Abs(target - MobileSceneScroll.ScrollX) < 0.5) return;
+        _ = ScrollSceneRowAsync(target);
+    }
+
+    private async Task ScrollSceneRowAsync(double x)
+    {
+        try
+        {
+            await MobileSceneScroll.ScrollToAsync(x, 0, animated: false);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Scene row scroll failed: {ex.Message}");
         }
     }
 
@@ -348,6 +407,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Content => EnsureContentView().TryTurn(direction),
             ShowcaseScene.Benchmark => EnsureBenchmarkView().TryTurn(direction),
             ShowcaseScene.Peel => EnsurePeelView().TryTurn(direction),
+            ShowcaseScene.Calendar => EnsureCalendarView().TryTurn(direction),
             _ => false,
         };
         if (!started)
@@ -365,6 +425,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Content => EnsureContentView().Renderer,
         ShowcaseScene.Benchmark => EnsureBenchmarkView(),
         ShowcaseScene.Peel => EnsurePeelView(),
+        ShowcaseScene.Calendar => EnsureCalendarView(),
         _ => SinglePageView,
     };
 
@@ -446,14 +507,15 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
-    // The renderers of the Single, Spread, Content and Peel scenes created so far.
-    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView).
+    // The renderers of the Single, Spread, Content, Peel and Calendar scenes created so far.
+    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView, EnsureCalendarView).
     private IEnumerable<PageTurnView> SceneRenderers()
     {
         yield return SinglePageView;
         if (_spreadView is not null) yield return _spreadView.Overlay;
         if (_contentView is not null) yield return _contentView.Renderer;
         if (_peelView is not null) yield return _peelView;
+        if (_calendarView is not null) yield return _calendarView;
     }
 
     private PageSpreadView EnsureSpreadView()
@@ -551,6 +613,37 @@ public partial class MainPage : ContentPage
         SemanticProperties.SetDescription(_peelView, _navigation[ShowcaseScene.Peel].PageIndex == 0
             ? $"Sticky note: {PeelNoteCopy.Question} Peel it from the lower-right corner, or use Next, to see the answer."
             : $"Answer: {PeelNoteCopy.Answer} Use Previous to stick the note back.");
+    }
+
+    private PageTurnView EnsureCalendarView()
+    {
+        if (_calendarView is not null) return _calendarView;
+        var view = new PageTurnView
+        {
+            IsVisible = _scene == ShowcaseScene.Calendar,
+            ContentScale = SinglePageView.ContentScale,
+            LockedAnchor = CalendarAnchor,
+            PageAspectRatio = CalendarPageImages.AspectRatio,
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            ReduceMotion = SinglePageView.ReduceMotion,
+            // The plain back of a month page shows as it flips over the binding.
+            BacksideMode = PageBacksideMode.SolidColor,
+            BacksideColor = Color.FromRgb(CalendarPageImages.BackColor.Red, CalendarPageImages.BackColor.Green, CalendarPageImages.BackColor.Blue),
+        };
+        CopyRendererSettings(view);
+        if (Application.Current?.Resources is { } resources
+            && resources.TryGetValue("StageLight", out var light) && light is Color lightColor
+            && resources.TryGetValue("StageDark", out var dark) && dark is Color darkColor)
+        {
+            view.SetAppThemeColor(PageTurnView.SurfaceColorProperty, lightColor, darkColor);
+        }
+
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        AddSceneView(view, "CalendarPageView");
+        _calendarView = view;
+        return view;
     }
 
     // Below the performance overlay; the view keeps the name it had in XAML.
@@ -810,6 +903,8 @@ public partial class MainPage : ContentPage
             && (ReferenceEquals(sender, performance.Controller) || ReferenceEquals(sender, performance)),
         ShowcaseScene.Peel => _peelView is { } peel
             && (ReferenceEquals(sender, peel.Controller) || ReferenceEquals(sender, peel)),
+        ShowcaseScene.Calendar => _calendarView is { } calendar
+            && (ReferenceEquals(sender, calendar.Controller) || ReferenceEquals(sender, calendar)),
         _ => false,
     };
 
@@ -842,6 +937,7 @@ public partial class MainPage : ContentPage
         if (_contentView is not null) _contentView.PageChangeThreshold = threshold;
         if (_benchmarkView is not null) _benchmarkView.PageChangeThreshold = threshold;
         if (_peelView is not null) _peelView.PageChangeThreshold = threshold;
+        if (_calendarView is not null) _calendarView.PageChangeThreshold = threshold;
     }
 
     private void OnFlickToggled(object? sender, ToggledEventArgs e)
@@ -851,6 +947,7 @@ public partial class MainPage : ContentPage
         if (_contentView is not null) _contentView.FlickEnabled = e.Value;
         if (_benchmarkView is not null) _benchmarkView.FlickEnabled = e.Value;
         if (_peelView is not null) _peelView.FlickEnabled = e.Value;
+        if (_calendarView is not null) _calendarView.FlickEnabled = e.Value;
     }
 
     private void OnRatioChanged(object? sender, EventArgs e)
@@ -874,6 +971,7 @@ public partial class MainPage : ContentPage
         if (_contentView is not null) _contentView.ReduceMotion = e.Value;
         if (_benchmarkView is not null) _benchmarkView.ReduceMotion = e.Value;
         if (_peelView is not null) _peelView.ReduceMotion = e.Value;
+        if (_calendarView is not null) _calendarView.ReduceMotion = e.Value;
     }
 
     private void OnHapticsToggled(object? sender, ToggledEventArgs e)
@@ -1016,6 +1114,8 @@ public partial class MainPage : ContentPage
             {
                 MobileOptionsContent.Children.Add(OptionsScroll);
             }
+
+            RevealSelectedSceneButton();
         }
         else
         {
@@ -1104,6 +1204,9 @@ public partial class MainPage : ContentPage
             case ShowcaseScene.Peel:
                 SetPeelPage();
                 break;
+            case ShowcaseScene.Calendar:
+                SetCalendarPage();
+                break;
         }
 
         UpdateCounter();
@@ -1143,6 +1246,20 @@ public partial class MainPage : ContentPage
         view.UnderPageImage = images.Answer;
         view.PreviousPageImage = images.Note;
         UpdatePeelDescription();
+    }
+
+    // Month pages are drawn when first needed: the current month and its
+    // neighbours. The back is a plain color, so BackImage is the front.
+    private void SetCalendarPage()
+    {
+        var view = EnsureCalendarView();
+        var images = _calendarImages ??= new CalendarPageImages();
+        var navigation = _navigation[ShowcaseScene.Calendar];
+        view.FrontImage = images[navigation.PageIndex];
+        view.BackImage = view.FrontImage;
+        view.UnderPageImage = images[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
+        view.PreviousPageImage = images[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
+        SemanticProperties.SetDescription(view, CalendarCopy.Description(navigation.PageIndex));
     }
 
     private void UpdateSpreadScene()
@@ -1227,6 +1344,7 @@ public partial class MainPage : ContentPage
         SetSceneButtonStyle(ContentSceneButton, MobileContentSceneButton, ShowcaseScene.Content, normalScene, selectedScene);
         SetSceneButtonStyle(BenchmarkSceneButton, MobileBenchmarkSceneButton, ShowcaseScene.Benchmark, normalScene, selectedScene);
         SetSceneButtonStyle(PeelSceneButton, MobilePeelSceneButton, ShowcaseScene.Peel, normalScene, selectedScene);
+        SetSceneButtonStyle(CalendarSceneButton, MobileCalendarSceneButton, ShowcaseScene.Calendar, normalScene, selectedScene);
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
         var selected = (Style)Application.Current.Resources["CobaltButton"];
@@ -1255,6 +1373,7 @@ public partial class MainPage : ContentPage
         _spreadView?.CancelInteraction();
         _benchmarkView?.CancelInteraction();
         _peelView?.CancelInteraction();
+        _calendarView?.CancelInteraction();
     }
 
     private void ClearAllContent()
@@ -1284,6 +1403,13 @@ public partial class MainPage : ContentPage
             _peelView.BackImage = null;
             _peelView.UnderPageImage = null;
             _peelView.PreviousPageImage = null;
+        }
+        if (_calendarView is not null)
+        {
+            _calendarView.FrontImage = null;
+            _calendarView.BackImage = null;
+            _calendarView.UnderPageImage = null;
+            _calendarView.PreviousPageImage = null;
         }
         if (_spreadView is { } spread)
         {

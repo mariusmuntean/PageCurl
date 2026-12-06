@@ -30,6 +30,7 @@
                         <Button x:Name="ContentSceneButton" Text="03  Content" CommandParameter="Content" Clicked="OnSceneClicked" />
                         <Button x:Name="BenchmarkSceneButton" Text="04  Benchmark" CommandParameter="Benchmark" Clicked="OnSceneClicked" />
                         <Button x:Name="PeelSceneButton" Text="05  Peel" CommandParameter="Peel" Clicked="OnSceneClicked" />
+                        <Button x:Name="CalendarSceneButton" Text="06  Calendar" CommandParameter="Calendar" Clicked="OnSceneClicked" />
                     </VerticalStackLayout>
                     <Label Grid.Row="2" Text="Drag an edge, or use Previous and Next." Style="{StaticResource QuietText}" Margin="10" />
                 </Grid>
@@ -48,7 +49,7 @@
                         PageTurnCompleted="OnPageTurnCompleted"
                         PageChangeThresholdCrossed="OnThresholdCrossed"
                         SemanticProperties.Description="Single interactive page. Drag any free edge or corner." />
-                    <!-- Spread, Content, Benchmark and Peel views are created on first open (plan items D1, D3, D4). -->
+                    <!-- Spread, Content, Benchmark, Peel and Calendar views are created on first open (plan items D1, D3, D4, D5). -->
                     <Border
                         x:Name="PerformanceOverlay"
                         IsVisible="False"
@@ -226,13 +227,15 @@
             </Grid>
 
             <Grid x:Name="MobileFooter" IsVisible="False" RowDefinitions="Auto,Auto" RowSpacing="8">
-                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-                    <HorizontalStackLayout Spacing="5">
+                <!-- The scene row scrolls; the selected scene is scrolled fully into view. -->
+                <ScrollView x:Name="MobileSceneScroll" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout x:Name="MobileSceneRow" Spacing="5">
                         <Button x:Name="MobileSingleSceneButton" Text="Single" CommandParameter="Single" Clicked="OnSceneClicked" />
                         <Button x:Name="MobileSpreadSceneButton" Text="Spread" CommandParameter="Spread" Clicked="OnSceneClicked" />
                         <Button x:Name="MobileContentSceneButton" Text="Content" CommandParameter="Content" Clicked="OnSceneClicked" />
                         <Button x:Name="MobileBenchmarkSceneButton" Text="Benchmark" CommandParameter="Benchmark" Clicked="OnSceneClicked" />
                         <Button x:Name="MobilePeelSceneButton" Text="Peel" CommandParameter="Peel" Clicked="OnSceneClicked" />
+                        <Button x:Name="MobileCalendarSceneButton" Text="Calendar" CommandParameter="Calendar" Clicked="OnSceneClicked" />
                     </HorizontalStackLayout>
                 </ScrollView>
                 <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="7">

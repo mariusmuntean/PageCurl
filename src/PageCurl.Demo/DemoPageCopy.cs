@@ -24,3 +24,21 @@ internal static class PeelNoteCopy
     public const string NoteHint = "Peel from the lower-right corner.";
     public const string AnswerHint = "Previous sticks the note back.";
 }
+
+// The Calendar scene's wall calendar (plan item D5): one month per page,
+// bound along the top edge.
+internal static class CalendarCopy
+{
+    public const int Year = 2027;
+    public const string Weekdays = "MTWTFSS";
+
+    public static IReadOnlyList<string> Months { get; } = Array.AsReadOnly(new[]
+    {
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    });
+
+    public static string Description(int monthIndex) => monthIndex < Months.Count - 1
+        ? $"Wall calendar, {Months[monthIndex]} {Year}. Lift the bottom edge, or use Next, to see {Months[monthIndex + 1]}."
+        : $"Wall calendar, {Months[monthIndex]} {Year}, the last month. Use Previous to go back.";
+}

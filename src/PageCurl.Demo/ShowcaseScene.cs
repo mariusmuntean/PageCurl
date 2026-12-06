@@ -9,6 +9,8 @@ internal enum ShowcaseScene
     Benchmark,
     // A sticky note pinned at its top-left corner (plan item D4); created on first open.
     Peel,
+    // A wall calendar bound along its top edge (plan item D5); created on first open.
+    Calendar,
 }
 
 internal enum ShowcaseContentKind

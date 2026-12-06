@@ -342,6 +342,22 @@ around the pinned corner, draw on the GPU and, on release, show the answer
 must stick the note back and Next reveal it again through the shared command
 path; re-opening the scene must reuse its view.
 
+The `calendar-flip` suite (plan item D5, about 1 s here) opens the Calendar
+scene in a fresh demo with the same first-open, budget, GPU-surface and rail
+checks as Peel. Its month pages must be bound at `PageAnchor.Top` with the
+page-back color, only January and February may be drawn on open, and the
+Anchor and Page shape options must be hidden there and must not change it. A
+drag from the bottom edge (right half) past halfway must be a forward turn
+with the top edge as hinge and the bottom as free edge, drawn on the GPU, and
+on release show February (counter `02 / 12`, description). Next must walk to
+December (Next disabled there, all twelve months drawn) and Previous back to
+January. The suite then resizes the desktop window through its scene's size
+restrictions to 320, 390 and 600 points wide (restoring it afterwards): in
+the compact layout every scene button must be unsqueezed inside the
+scrollable scene row, at least one width must overflow the row, and selecting
+each scene, right to the last and back to the first, must scroll its button
+fully into view.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or
