@@ -41,7 +41,7 @@ internal static class SceneSwitchTimingTests
                 .Invoke(spread, [spread.RightContent, EventArgs.Empty]);
             var count = captures.Count;
             var measurement = await QueueClickAsync(page, captures, "SingleSceneButton", delay);
-            results.Add($"QUEUED_SWITCH Spread->Single delay_ms={delay} queue_ms={measurement.Queue:F1} handler_ms={measurement.Handler:F1} next_dispatch_ms={measurement.Dispatch:F1} first_paint_ms={measurement.Paint:F1} handler_captures={measurement.HandlerCaptures}");
+            results.Add($"QUEUED_SWITCH Spread->Single delay_ms={delay} queue_ms={measurement.Queue:F1} handler_ms={measurement.Handler:F1} next_dispatch_ms={measurement.Dispatch:F1} first_paint_ms={measurement.Paint:F1} handler_captures={measurement.HandlerCaptures} gcs_all_full={measurement.Collections}");
             results.Add(measurement.HandlerCaptures == 0
                 ? $"PASS pending spread cancellation avoids outgoing native capture ({delay})"
                 : $"FAIL pending spread cancellation rasterized outgoing content ({delay})");
@@ -74,7 +74,7 @@ internal static class SceneSwitchTimingTests
         var queued = QueueClickAsync(page, captures, "SingleSceneButton", 0, captureStarted.Task);
         for (var click = 0; click < 5; click++) ((IButtonController)add).SendClicked();
         var burst = await queued;
-        results.Add($"QUEUED_LIVE_SWITCH clicks=5 queue_ms={burst.Queue:F1} handler_ms={burst.Handler:F1} next_dispatch_ms={burst.Dispatch:F1} first_paint_ms={burst.Paint:F1} source_captures={captures.Count - countBefore}");
+        results.Add($"QUEUED_LIVE_SWITCH clicks=5 queue_ms={burst.Queue:F1} handler_ms={burst.Handler:F1} next_dispatch_ms={burst.Dispatch:F1} first_paint_ms={burst.Paint:F1} source_captures={captures.Count - countBefore} gcs_all_full={burst.Collections}");
         Require(captures.LastStarted <= burst.Requested && burst.Requested < captures.LastFinished,
             "The live switch request did not overlap native rasterization.");
         Require(int.Parse(label.Text) == before + 5, "Coalescing dropped a live counter input.");
@@ -104,6 +104,7 @@ internal static class SceneSwitchTimingTests
         string buttonName, int delay, Task? signal = null)
     {
         var dispatcher = page.Dispatcher;
+        var collections = Collections();
         var clicked = new TaskCompletionSource<ClickTiming>(TaskCreationOptions.RunContinuationsAsynchronously);
         var single = page.FindByName<PageTurnView>("SinglePageView");
         var painted = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -138,9 +139,10 @@ internal static class SceneSwitchTimingTests
                 })) clicked.TrySetException(new InvalidOperationException("Scene dispatch was rejected."));
             }).WaitAsync(UiTimeout);
             var timing = await clicked.Task.WaitAsync(UiTimeout);
-            return buttonName == "SingleSceneButton"
+            timing = buttonName == "SingleSceneButton"
                 ? timing with { Paint = Milliseconds(timing.Requested, await painted.Task.WaitAsync(UiTimeout)) }
                 : timing;
+            return timing with { Collections = Collections() - collections };
         }
         finally { single.PaintSurface -= onPaint; }
     }
@@ -180,7 +182,7 @@ internal static class SceneSwitchTimingTests
             await WaitUntilAsync(() => page.FindByName<Button>("NextButton").IsEnabled
                 && (destination == "Spread" || SnapshotReady(page.FindByName<PageCurlView>($"{destination}PageView"))));
             var ready = Milliseconds(measurement.Requested, Stopwatch.GetTimestamp());
-            results.Add($"QUEUED_DRAG_SWITCH Single->{destination} delay_ms={delay} release_to_request_ms={Milliseconds(released, measurement.Requested):F1} queue_ms={measurement.Queue:F1} handler_ms={measurement.Handler:F1} next_dispatch_ms={measurement.Dispatch:F1} navigation_ready_ms={ready:F1}");
+            results.Add($"QUEUED_DRAG_SWITCH Single->{destination} delay_ms={delay} release_to_request_ms={Milliseconds(released, measurement.Requested):F1} queue_ms={measurement.Queue:F1} handler_ms={measurement.Handler:F1} next_dispatch_ms={measurement.Dispatch:F1} navigation_ready_ms={ready:F1} gcs_all_full={measurement.Collections}");
         }
         results.Add("PASS queued scene switches stay responsive after rendered Single drags");
     }
@@ -195,7 +197,7 @@ internal static class SceneSwitchTimingTests
         Click(page, "SpreadSceneButton");
         var timing = await queued;
         var total = captures.Count - count;
-        results.Add($"QUEUED_CAPTURE_SWITCH Spread->Single queue_ms={timing.Queue:F1} handler_ms={timing.Handler:F1} next_dispatch_ms={timing.Dispatch:F1} first_paint_ms={timing.Paint:F1} source_captures={total}");
+        results.Add($"QUEUED_CAPTURE_SWITCH Spread->Single queue_ms={timing.Queue:F1} handler_ms={timing.Handler:F1} next_dispatch_ms={timing.Dispatch:F1} first_paint_ms={timing.Paint:F1} source_captures={total} gcs_all_full={timing.Collections}");
         Require(total == 1, "Queued scene input waited behind multiple outgoing spread captures.");
         Require(captures.LastStarted <= timing.Requested && timing.Requested < captures.LastFinished,
             "The spread switch request did not overlap native rasterization.");
@@ -209,7 +211,18 @@ internal static class SceneSwitchTimingTests
             .Invoke(view, [view, new SKTouchEventArgs(1, action, point, action != SKTouchAction.Released)]);
 
     private static double Milliseconds(long start, long end) => (end - start) * 1000d / Stopwatch.Frequency;
-    private readonly record struct ClickTiming(double Queue, double Handler, double Dispatch, int HandlerCaptures, long Requested, double Paint);
+    private readonly record struct ClickTiming(double Queue, double Handler, double Dispatch, int HandlerCaptures, long Requested, double Paint,
+        GcCount Collections = default);
+
+    // Diagnostic only: collections during a measurement (every collection
+    // includes generation 0; the oldest generation counts full collections).
+    private readonly record struct GcCount(int All, int Full)
+    {
+        public static GcCount operator -(GcCount a, GcCount b) => new(a.All - b.All, a.Full - b.Full);
+        public override string ToString() => $"{All}/{Full}";
+    }
+
+    private static GcCount Collections() => new(GC.CollectionCount(0), GC.CollectionCount(GC.MaxGeneration));
 
     private sealed class ObservedSnapshotter : IPageContentSnapshotter
     {
