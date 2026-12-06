@@ -83,8 +83,9 @@ public partial class MainPage : ContentPage
 
     // Evidence runs on simulators and devices (simctl passes SIMCTL_CHILD_
     // variables): PAGECURL_DEMO_GPU_API=Metal or OpenGL starts with the
-    // performance overlay and that GPU view; PAGECURL_DEMO_SCRIPTED_TURNS=<n>
-    // also runs n scripted turns on the first page and prints the report.
+    // performance overlay and that GPU view (Auto: the library's choice);
+    // PAGECURL_DEMO_SCRIPTED_TURNS=<n> also runs n scripted turns on the first
+    // page and prints the report.
     private void ApplyLaunchEnvironment()
     {
         if (Enum.TryParse<PageGpuApi>(Environment.GetEnvironmentVariable("PAGECURL_DEMO_GPU_API"), ignoreCase: true, out var api)
@@ -92,6 +93,9 @@ public partial class MainPage : ContentPage
         {
             PerformanceSwitch.IsToggled = true;
             MetalRenderingSwitch.IsToggled = api == PageGpuApi.Metal && PerformanceMonitor.MetalAvailable;
+            // Explicit, so a GL run stays on SkiaSharp's view whatever Auto
+            // resolves to (plan item R6 can make it Metal).
+            if (api == PageGpuApi.OpenGL) ApplyGpuApi(PageGpuApi.OpenGL);
         }
 
         if (int.TryParse(Environment.GetEnvironmentVariable("PAGECURL_DEMO_SCRIPTED_TURNS"), NumberStyles.None, CultureInfo.InvariantCulture, out var turns)
@@ -281,9 +285,11 @@ public partial class MainPage : ContentPage
         MetalRenderingOption.IsVisible = e.Value && PerformanceMonitor.MetalAvailable;
         if (!e.Value)
         {
-            // A hidden switch must not keep the CPU or Metal path on.
+            // A hidden switch must not keep the CPU or Metal path on, and the
+            // explicit GL choice ends with the overlay: back to Auto.
             SoftwareRenderingSwitch.IsToggled = false;
             MetalRenderingSwitch.IsToggled = false;
+            if (SinglePageView.GpuApi != PageGpuApi.Auto) ApplyGpuApi(PageGpuApi.Auto);
             _performance.Stop();
             return;
         }
@@ -305,12 +311,17 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
-    // Every scene's GPU view: SkiaSharp's default (Auto) or the Metal view the
-    // PageCurl handler hosts on iOS and Mac Catalyst. Applies while drawing on
-    // the GPU; takes effect through UsePageCurl() in MauiProgram.
-    private void OnMetalRenderingToggled(object? sender, ToggledEventArgs e)
+    // Every scene's GPU view while the overlay compares them: the Metal view
+    // the PageCurl handler hosts on iOS and Mac Catalyst, or SkiaSharp's own
+    // view (OpenGL). Both are explicit, so the comparison holds whatever Auto
+    // resolves to (plan item R6 can make it Metal); with the overlay hidden the
+    // views return to Auto. Applies while drawing on the GPU; takes effect
+    // through UsePageCurl() in MauiProgram.
+    private void OnMetalRenderingToggled(object? sender, ToggledEventArgs e) =>
+        ApplyGpuApi(e.Value ? PageGpuApi.Metal : PerformanceOverlay.IsVisible ? PageGpuApi.OpenGL : PageGpuApi.Auto);
+
+    private void ApplyGpuApi(PageGpuApi api)
     {
-        var api = e.Value ? PageGpuApi.Metal : PageGpuApi.Auto;
         SinglePageView.GpuApi = api;
         SpreadPageView.Overlay.GpuApi = api;
         ContentPageView.Renderer.GpuApi = api;
