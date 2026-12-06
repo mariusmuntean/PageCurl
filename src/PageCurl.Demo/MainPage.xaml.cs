@@ -38,6 +38,8 @@ public partial class MainPage : ContentPage
         [ShowcaseScene.Single] = new(PageCount),
         [ShowcaseScene.Content] = new(PageCount),
         [ShowcaseScene.Benchmark] = new(PageCount),
+        // The note, then the answer under it.
+        [ShowcaseScene.Peel] = new(2),
     };
     private readonly PageSpreadNavigationState _spreadNavigation = new(PageCount);
     private readonly PageTurnHaptics _haptics = new();
@@ -74,6 +76,15 @@ public partial class MainPage : ContentPage
     private PageRenderBackend _benchmarkBackend;
     private PageGpuApi _benchmarkGpuApi;
     private PageLightingQuality _benchmarkLighting;
+
+    // The Peel scene (plan item D4): a sticky note pinned at its top-left
+    // corner, so a drag from any free edge peels it around a cone to reveal
+    // the answer underneath. Created on first open; its anchor and square
+    // shape are fixed, so the Anchor and Page shape options do not apply.
+    // The demo owns the two images and disposes them when the page goes away.
+    internal const PageAnchor PeelAnchor = PageAnchor.TopLeft;
+    private PageTurnView? _peelView;
+    private PeelNoteImages? _peelImages;
 
     public MainPage()
     {
@@ -205,6 +216,8 @@ public partial class MainPage : ContentPage
         _videoPage = null;
         _pageSet?.Dispose();
         _pageSet = null;
+        _peelImages?.Dispose();
+        _peelImages = null;
         base.OnDisappearing();
     }
 
@@ -260,21 +273,25 @@ public partial class MainPage : ContentPage
         if (scene == ShowcaseScene.Spread) EnsureSpreadView();
         if (scene == ShowcaseScene.Content) EnsureContentView();
         if (scene == ShowcaseScene.Benchmark) EnsureBenchmarkView();
+        if (scene == ShowcaseScene.Peel) EnsurePeelView();
         if (_spreadView is not null) _spreadView.IsVisible = scene == ShowcaseScene.Spread;
         if (_contentView is not null) _contentView.IsVisible = scene == ShowcaseScene.Content;
         if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
+        if (_peelView is not null) _peelView.IsVisible = scene == ShowcaseScene.Peel;
         UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
         BacksideOptions.IsVisible = scene == ShowcaseScene.Single;
         BenchmarkOptions.IsVisible = scene == ShowcaseScene.Benchmark;
         PerformanceSwitchGroup.IsVisible = scene != ShowcaseScene.Benchmark;
-        AnchorOptions.IsVisible = scene is not ShowcaseScene.Spread;
+        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel);
+        RatioOptions.IsVisible = scene != ShowcaseScene.Peel;
         SceneTitleLabel.Text = scene switch
         {
             ShowcaseScene.Single => "One page",
             ShowcaseScene.Spread => "Open spread",
             ShowcaseScene.Content => "Live content",
             ShowcaseScene.Benchmark => "Benchmark",
+            ShowcaseScene.Peel => "Peel to reveal",
             _ => "Page curl",
         };
         OptionsTitleLabel.Text = scene switch
@@ -282,6 +299,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Content => "Content options",
             ShowcaseScene.Spread => "Spread options",
             ShowcaseScene.Benchmark => "Benchmark options",
+            ShowcaseScene.Peel => "Note options",
             _ => "Page options",
         };
         PageHintLabel.Text = scene switch
@@ -289,6 +307,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => "Drag the outer edge of either page.",
             ShowcaseScene.Content => "Use the live view, then curl from its edge.",
             ShowcaseScene.Benchmark => "Turn pages and watch the frame times.",
+            ShowcaseScene.Peel => "Peel the note from its lower-right corner.",
             _ => "Drag from any free edge or corner.",
         };
         DetailLabel.Text = scene switch
@@ -296,6 +315,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => "Turn the right page forward or the left page backward.",
             ShowcaseScene.Content => "Choose View or Video in Options.",
             ShowcaseScene.Benchmark => "Choose the mesh, drawing and lighting in Options, then turn 20 pages.",
+            ShowcaseScene.Peel => "Its top-left corner stays stuck. Peel past halfway, or use Next, to see the answer.",
             _ => "The page follows the pointer without stretching.",
         };
 
@@ -327,6 +347,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Spread => EnsureSpreadView().TryTurnBackward(),
             ShowcaseScene.Content => EnsureContentView().TryTurn(direction),
             ShowcaseScene.Benchmark => EnsureBenchmarkView().TryTurn(direction),
+            ShowcaseScene.Peel => EnsurePeelView().TryTurn(direction),
             _ => false,
         };
         if (!started)
@@ -343,6 +364,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Spread => EnsureSpreadView().Overlay,
         ShowcaseScene.Content => EnsureContentView().Renderer,
         ShowcaseScene.Benchmark => EnsureBenchmarkView(),
+        ShowcaseScene.Peel => EnsurePeelView(),
         _ => SinglePageView,
     };
 
@@ -424,13 +446,14 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
-    // The renderers of the Single, Spread and Content scenes created so far.
-    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView).
+    // The renderers of the Single, Spread, Content and Peel scenes created so far.
+    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView).
     private IEnumerable<PageTurnView> SceneRenderers()
     {
         yield return SinglePageView;
         if (_spreadView is not null) yield return _spreadView.Overlay;
         if (_contentView is not null) yield return _contentView.Renderer;
+        if (_peelView is not null) yield return _peelView;
     }
 
     private PageSpreadView EnsureSpreadView()
@@ -486,6 +509,48 @@ public partial class MainPage : ContentPage
         renderer.RenderBackend = SinglePageView.RenderBackend;
         renderer.GpuApi = SinglePageView.GpuApi;
         renderer.LightingQuality = SinglePageView.LightingQuality;
+    }
+
+    private PageTurnView EnsurePeelView()
+    {
+        if (_peelView is not null) return _peelView;
+        var view = new PageTurnView
+        {
+            IsVisible = _scene == ShowcaseScene.Peel,
+            ContentScale = SinglePageView.ContentScale,
+            LockedAnchor = PeelAnchor,
+            PageAspectRatio = 1f,
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            ReduceMotion = SinglePageView.ReduceMotion,
+            // The note's paper shows on its back as it peels away.
+            BacksideMode = PageBacksideMode.SolidColor,
+            BacksideColor = Color.FromRgb(PeelNoteImages.NoteBackColor.Red, PeelNoteImages.NoteBackColor.Green, PeelNoteImages.NoteBackColor.Blue),
+        };
+        CopyRendererSettings(view);
+        if (Application.Current?.Resources is { } resources
+            && resources.TryGetValue("StageLight", out var light) && light is Color lightColor
+            && resources.TryGetValue("StageDark", out var dark) && dark is Color darkColor)
+        {
+            view.SetAppThemeColor(PageTurnView.SurfaceColorProperty, lightColor, darkColor);
+        }
+
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        AddSceneView(view, "PeelPageView");
+        _peelView = view;
+        UpdatePeelDescription();
+        return view;
+    }
+
+    // What the page shows, for screen readers: the question while the note
+    // covers the answer, then the answer.
+    private void UpdatePeelDescription()
+    {
+        if (_peelView is null) return;
+        SemanticProperties.SetDescription(_peelView, _navigation[ShowcaseScene.Peel].PageIndex == 0
+            ? $"Sticky note: {PeelNoteCopy.Question} Peel it from the lower-right corner, or use Next, to see the answer."
+            : $"Answer: {PeelNoteCopy.Answer} Use Previous to stick the note back.");
     }
 
     // Below the performance overlay; the view keeps the name it had in XAML.
@@ -743,6 +808,8 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Content => _contentView is not null && ReferenceEquals(sender, _contentView),
         ShowcaseScene.Benchmark => _benchmarkView is { } performance
             && (ReferenceEquals(sender, performance.Controller) || ReferenceEquals(sender, performance)),
+        ShowcaseScene.Peel => _peelView is { } peel
+            && (ReferenceEquals(sender, peel.Controller) || ReferenceEquals(sender, peel)),
         _ => false,
     };
 
@@ -774,6 +841,7 @@ public partial class MainPage : ContentPage
         if (_spreadView is not null) _spreadView.PageChangeThreshold = threshold;
         if (_contentView is not null) _contentView.PageChangeThreshold = threshold;
         if (_benchmarkView is not null) _benchmarkView.PageChangeThreshold = threshold;
+        if (_peelView is not null) _peelView.PageChangeThreshold = threshold;
     }
 
     private void OnFlickToggled(object? sender, ToggledEventArgs e)
@@ -782,6 +850,7 @@ public partial class MainPage : ContentPage
         if (_spreadView is not null) _spreadView.FlickEnabled = e.Value;
         if (_contentView is not null) _contentView.FlickEnabled = e.Value;
         if (_benchmarkView is not null) _benchmarkView.FlickEnabled = e.Value;
+        if (_peelView is not null) _peelView.FlickEnabled = e.Value;
     }
 
     private void OnRatioChanged(object? sender, EventArgs e)
@@ -804,6 +873,7 @@ public partial class MainPage : ContentPage
         if (_spreadView is not null) _spreadView.ReduceMotion = e.Value;
         if (_contentView is not null) _contentView.ReduceMotion = e.Value;
         if (_benchmarkView is not null) _benchmarkView.ReduceMotion = e.Value;
+        if (_peelView is not null) _peelView.ReduceMotion = e.Value;
     }
 
     private void OnHapticsToggled(object? sender, ToggledEventArgs e)
@@ -1031,6 +1101,9 @@ public partial class MainPage : ContentPage
             case ShowcaseScene.Benchmark:
                 SetImagePage(EnsureBenchmarkView(), _navigation[_scene]);
                 break;
+            case ShowcaseScene.Peel:
+                SetPeelPage();
+                break;
         }
 
         UpdateCounter();
@@ -1058,6 +1131,18 @@ public partial class MainPage : ContentPage
         view.BackImage = pages[backPageIndex];
         view.UnderPageImage = pages[navigation.GetUnderPageIndex(PageTurnDirection.Forward)];
         view.PreviousPageImage = pages[navigation.GetUnderPageIndex(PageTurnDirection.Backward)];
+    }
+
+    private void SetPeelPage()
+    {
+        var view = EnsurePeelView();
+        var images = _peelImages ??= PeelNoteImages.Create();
+        var revealed = _navigation[ShowcaseScene.Peel].PageIndex == 1;
+        view.FrontImage = revealed ? images.Answer : images.Note;
+        view.BackImage = view.FrontImage;
+        view.UnderPageImage = images.Answer;
+        view.PreviousPageImage = images.Note;
+        UpdatePeelDescription();
     }
 
     private void UpdateSpreadScene()
@@ -1141,6 +1226,7 @@ public partial class MainPage : ContentPage
         SetSceneButtonStyle(SpreadSceneButton, MobileSpreadSceneButton, ShowcaseScene.Spread, normalScene, selectedScene);
         SetSceneButtonStyle(ContentSceneButton, MobileContentSceneButton, ShowcaseScene.Content, normalScene, selectedScene);
         SetSceneButtonStyle(BenchmarkSceneButton, MobileBenchmarkSceneButton, ShowcaseScene.Benchmark, normalScene, selectedScene);
+        SetSceneButtonStyle(PeelSceneButton, MobilePeelSceneButton, ShowcaseScene.Peel, normalScene, selectedScene);
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
         var selected = (Style)Application.Current.Resources["CobaltButton"];
@@ -1168,6 +1254,7 @@ public partial class MainPage : ContentPage
         _contentView?.CancelInteraction();
         _spreadView?.CancelInteraction();
         _benchmarkView?.CancelInteraction();
+        _peelView?.CancelInteraction();
     }
 
     private void ClearAllContent()
@@ -1190,6 +1277,13 @@ public partial class MainPage : ContentPage
             _benchmarkView.BackImage = null;
             _benchmarkView.UnderPageImage = null;
             _benchmarkView.PreviousPageImage = null;
+        }
+        if (_peelView is not null)
+        {
+            _peelView.FrontImage = null;
+            _peelView.BackImage = null;
+            _peelView.UnderPageImage = null;
+            _peelView.PreviousPageImage = null;
         }
         if (_spreadView is { } spread)
         {

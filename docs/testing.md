@@ -330,6 +330,18 @@ checks what its caption claims: the caption states that a turn shows a still
 frame, and during a drag, while playback advances by more than 0.3 s, the curl
 keeps drawing the stored snapshot.
 
+The `peel-reveal` suite (plan item D4, under 1 s here) opens the Peel scene in
+a fresh demo: it must not exist before its first open, must open within the
+scene-switch budget (handler below 150 ms, next dispatch below 250 ms), add
+one GPU surface and fit its rail button. Its note must be pinned at
+`PageAnchor.TopLeft` on a square page with the answer underneath, and the
+Anchor and Page shape options must be hidden there and must not change it. A
+drag from the free (lower-right) corner past halfway must be a forward turn
+around the pinned corner, draw on the GPU and, on release, show the answer
+(counter `02 / 02`, "Turn complete", answer in the description). Previous
+must stick the note back and Next reveal it again through the shared command
+path; re-opening the scene must reuse its view.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or

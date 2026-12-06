@@ -14,3 +14,13 @@ internal readonly record struct DemoPageCopy(string Title, string Eyebrow, strin
         new("Explore the sample.", "PAGECURL.MAUI", "Compare the scenes and adjust the options. The source includes each example."),
     });
 }
+
+// The Peel scene's sticky note (plan item D4): a question on the note and the
+// answer underneath it.
+internal static class PeelNoteCopy
+{
+    public const string Question = "What has a spine but no bones?";
+    public const string Answer = "A book.";
+    public const string NoteHint = "Peel from the lower-right corner.";
+    public const string AnswerHint = "Previous sticks the note back.";
+}

@@ -29,6 +29,7 @@
                         <Button x:Name="SpreadSceneButton" Text="02  Spread" CommandParameter="Spread" Clicked="OnSceneClicked" />
                         <Button x:Name="ContentSceneButton" Text="03  Content" CommandParameter="Content" Clicked="OnSceneClicked" />
                         <Button x:Name="BenchmarkSceneButton" Text="04  Benchmark" CommandParameter="Benchmark" Clicked="OnSceneClicked" />
+                        <Button x:Name="PeelSceneButton" Text="05  Peel" CommandParameter="Peel" Clicked="OnSceneClicked" />
                     </VerticalStackLayout>
                     <Label Grid.Row="2" Text="Drag an edge, or use Previous and Next." Style="{StaticResource QuietText}" Margin="10" />
                 </Grid>
@@ -47,7 +48,7 @@
                         PageTurnCompleted="OnPageTurnCompleted"
                         PageChangeThresholdCrossed="OnThresholdCrossed"
                         SemanticProperties.Description="Single interactive page. Drag any free edge or corner." />
-                    <!-- Spread, Content and Benchmark views are created on first open (plan item D1). -->
+                    <!-- Spread, Content, Benchmark and Peel views are created on first open (plan items D1, D3, D4). -->
                     <Border
                         x:Name="PerformanceOverlay"
                         IsVisible="False"
@@ -103,7 +104,7 @@
                                 <Switch x:Name="FlickSwitch" Grid.Column="1" IsToggled="True" Toggled="OnFlickToggled" SemanticProperties.Description="Enable flick gestures" />
                             </Grid>
 
-                            <VerticalStackLayout Spacing="5">
+                            <VerticalStackLayout x:Name="RatioOptions" Spacing="5">
                                 <Label Text="PAGE SHAPE" Style="{StaticResource Eyebrow}" />
                                 <Picker x:Name="RatioPicker" SelectedIndexChanged="OnRatioChanged" SemanticProperties.Description="Choose page width to height ratio" />
                             </VerticalStackLayout>
@@ -231,6 +232,7 @@
                         <Button x:Name="MobileSpreadSceneButton" Text="Spread" CommandParameter="Spread" Clicked="OnSceneClicked" />
                         <Button x:Name="MobileContentSceneButton" Text="Content" CommandParameter="Content" Clicked="OnSceneClicked" />
                         <Button x:Name="MobileBenchmarkSceneButton" Text="Benchmark" CommandParameter="Benchmark" Clicked="OnSceneClicked" />
+                        <Button x:Name="MobilePeelSceneButton" Text="Peel" CommandParameter="Peel" Clicked="OnSceneClicked" />
                     </HorizontalStackLayout>
                 </ScrollView>
                 <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="7">

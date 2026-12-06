@@ -7,6 +7,8 @@ internal enum ShowcaseScene
     Content,
     // Created on first open; its own renderer and settings (plan item D3).
     Benchmark,
+    // A sticky note pinned at its top-left corner (plan item D4); created on first open.
+    Peel,
 }
 
 internal enum ShowcaseContentKind

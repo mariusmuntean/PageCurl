@@ -50,8 +50,9 @@ lists public signatures.
 
 ## Try the sample
 
-The sample has Single, Spread, Content and Benchmark scenes. It demonstrates
-navigation boundaries, edge/corner anchors, page-back choices (the front
+The sample has Single, Spread, Content, Benchmark and Peel scenes. It demonstrates
+navigation boundaries, edge/corner anchors, a sticky note peeled from a pinned
+corner to reveal an answer, page-back choices (the front
 reversed, a plain color or the next page), live controls, local video,
 reduced motion and haptics. Its Options panel has a
 performance overlay with a scripted 20-page run for measuring frame times,

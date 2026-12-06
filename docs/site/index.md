@@ -44,7 +44,8 @@ Use the [platform matrix](platforms.md) to distinguish build coverage from
 runtime and hardware validation. See the [quick start](getting-started.md)
 for package installation and a working example.
 
-The sample includes Single, Spread, Content and Benchmark scenes, page-back
+The sample includes Single, Spread, Content, Benchmark and Peel scenes
+(a sticky note pinned at one corner that peels to reveal an answer), page-back
 choices, a live counter, local video, anchor choices, reduced motion and
 page-turn commands.
 
