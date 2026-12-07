@@ -394,6 +394,15 @@ slot (at most six), every other captured snapshot must be disposed, the page
 views must match the occupied slots, and the turn renderer may hold at most
 four GPU copies.
 
+The `detail-page` suite (plan item D8, under 0.5 s here) checks that page 7 of
+the generated set is still the one 1800x2400 page among 900x1200 pages (so the
+scripted 20-turn run and the Benchmark scene keep turning one 2x page) and
+that its content needs that size: halving the map region and scaling it back
+must lose at least twice as much (mean channel difference over every second
+pixel) as the same round trip loses on the page's heading and text. The
+earlier text-only page 7 scored 0.72 against 0.90 and would fail. Single and
+Benchmark must then show that image as page 07 after six Next commands.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or

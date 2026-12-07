@@ -10,9 +10,13 @@ internal readonly record struct DemoPageCopy(string Title, string Eyebrow, strin
         new("Try the interactive page.", "LIVE CONTENT", "Choose Content, then View. Tap the counter button, then turn the page."),
         new("Choose the page back.", "REVERSE SIDE", "In Single, use Options to compare the front reversed, a plain color and the next page."),
         new("Adjust the turn.", "RELEASE", "Set how far to drag before changing pages. Enable flicks to turn with a quick gesture."),
-        new("Inspect a larger image.", "IMAGE DETAIL", "Single uses a larger image for this page. Compare its text and graphics during the turn."),
+        new("Read the fine print.", "MAP DETAIL", "Single and Benchmark draw this page as a map at twice the resolution. Read its smallest labels during the turn."),
         new("Explore the sample.", "PAGECURL.MAUI", "Compare the scenes and adjust the options. The source includes each example."),
     });
+
+    // The high-detail page (plan item D8): drawn at twice the pixel size of
+    // the others, with a town map (DetailMapPage) that needs the resolution.
+    public const int DetailPageIndex = 6;
 }
 
 // The Peel scene's sticky note (plan item D4): a question on the note and the
