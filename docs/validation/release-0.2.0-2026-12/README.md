@@ -40,6 +40,14 @@ gesture stage failing on the missing `SimulatorKit`), the `pagecurl-showcase-che
 hosted Verify (started separately; it runs on pull requests to `master` or
 manual dispatch).
 
+Hosted Verify, run later by manual dispatch: run 47807218836 (at `7d0dd1a`)
+failed `book-reader` on the runner's 1x display; the Book's pages are whole
+pixels since `8edb1c0` (see the [D7 record](../d7-2026-12/README.md)), and
+run 47814798058 (at `8edb1c0`) passed every job on its second attempt, the
+first having stopped on the known `scene-switch-timing` flake. The local
+native fixture count at `8edb1c0` is 178 `PASS` (177 plus the D7
+whole-pixel check).
+
 ## S5 benchmark against the baseline
 
 `dotnet run --project tests/PageCurl.Benchmarks/PageCurl.Benchmarks.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0 -- --markdown`,
