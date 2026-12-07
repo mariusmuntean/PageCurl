@@ -67,6 +67,10 @@ internal static class BenchmarkSceneTests
             $"The Benchmark pickers changed the other scenes: {Settings(renderers)}.");
 
         var front = view.FrontImage;
+        // Under UsePageCurl() the replaced renderer is disconnected through the
+        // PageCurl handler, after MAUI has cleared its PlatformView.
+        var replacedHandler = view.Handler as PageTurnViewHandler;
+        var replacedContainer = replacedHandler?.PlatformView;
         page.FindByName<Picker>("BenchmarkMeshPicker").SelectedIndex = 2;
         var adaptive = page.BenchmarkPageView;
         Require(adaptive is not null && !ReferenceEquals(adaptive, view) && adaptive.Options.Tessellation == PageMeshTessellation.Adaptive
@@ -78,6 +82,8 @@ internal static class BenchmarkSceneTests
         Require(view.Parent is null && view.Handler is null && view.FrontImage is null && !view.PerformanceDiagnosticsEnabled
                 && front is not null && front.Handle != IntPtr.Zero && stage.Children.Count(child => child is PageTurnView) == 2,
             "The replaced renderer was not released, or a caller image was disposed.");
+        Require(replacedHandler is null || (replacedHandler.Surface is null && replacedContainer!.Subviews.Length == 0),
+            "The PageCurl handler of the replaced renderer kept its surface.");
         Require(adaptive.PerformanceDiagnosticsEnabled
                 && metrics.Text?.Contains("Mesh: adaptive (strips and wedges)", StringComparison.Ordinal) == true
                 && metrics.Text.Contains("Lighting: shader (GPU)", StringComparison.Ordinal),

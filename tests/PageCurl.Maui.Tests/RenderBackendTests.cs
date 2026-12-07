@@ -33,6 +33,7 @@ internal static class RenderBackendTests
         Watchdog_falls_back_only_after_the_surface_was_shown_for_the_timeout();
         Watchdog_restarts_after_visibility_changes_and_ignores_stale_checks();
         Teardown_disposes_the_surface_and_keeps_caller_images();
+        Disconnect_releases_the_surface_after_maui_cleared_the_platform_view();
         Software_renderer_defaults_follow_the_r4_measurements();
         Software_motion_frames_are_reduced_and_idle_frames_full_resolution();
         Software_frames_allocate_only_skia_vertex_wrappers();
@@ -548,6 +549,45 @@ internal static class RenderBackendTests
         TestAssert.Equal(1, log.Created.Count);
     }
 
+    // MAUI clears the handler's PlatformView before it calls DisconnectHandler,
+    // and the typed property then throws. The Benchmark mesh picker disconnects
+    // a replaced view this way; on Android and Windows the release read it and
+    // threw "PlatformView cannot be null here", leaving the surface hosted.
+    private static void Disconnect_releases_the_surface_after_maui_cleared_the_platform_view()
+    {
+        using var scope = new DispatcherScope();
+        foreach (var backend in new[] { PageRenderBackend.Auto, PageRenderBackend.Gpu, PageRenderBackend.Software })
+        {
+            var log = new SurfaceLog();
+            var view = new PageTurnView { RenderBackend = backend };
+            var handler = Connect(view, log);
+            var surface = log.Created.Single();
+            TestAssert.NotNull(((IElementHandler)handler).PlatformView, "The handler connected without a native view.");
+            var releasedAfterClear = false;
+            surface.Disposing = () =>
+            {
+                var typedPropertyThrows = false;
+                try { _ = handler.PlatformView; }
+                catch (InvalidOperationException) { typedPropertyThrows = true; }
+                releasedAfterClear = ((IElementHandler)handler).PlatformView is null && typedPropertyThrows;
+            };
+
+            view.Handler?.DisconnectHandler();
+            TestAssert.True(surface.Disposed, $"Disconnect kept the {surface.Backend} surface.");
+            TestAssert.True(releasedAfterClear, "The surface was released before MAUI cleared PlatformView; this check no longer covers disconnect.");
+            TestAssert.Null(handler.Surface, "The handler still reports the released surface.");
+            TestAssert.Null(handler.SurfaceGpuApi);
+            TestAssert.False(handler.WatchdogPending, "Disconnect left a watchdog check pending.");
+            TestAssert.Null(view.Handler, "Disconnect left the view attached to its handler.");
+            TestAssert.Null(view.ActiveFrameClock);
+
+            // Requests after the disconnect create nothing.
+            view.RenderBackend = backend == PageRenderBackend.Software ? PageRenderBackend.Gpu : PageRenderBackend.Software;
+            view.InvalidateSurface();
+            TestAssert.Equal(1, log.Created.Count);
+        }
+    }
+
     private static void Software_renderer_defaults_follow_the_r4_measurements()
     {
         TestAssert.Equal(0.5f, PageSoftwareRenderer.MotionScaleDefault);
@@ -854,7 +894,13 @@ internal static class RenderBackendTests
             TouchEnabled = owner.EnableTouchEvents;
         }
 
-        public void Dispose() => Disposed = true;
+        public Action? Disposing { get; set; }
+
+        public void Dispose()
+        {
+            Disposing?.Invoke();
+            Disposed = true;
+        }
     }
 
     private sealed class WatchdogClock
