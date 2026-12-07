@@ -48,6 +48,18 @@ first having stopped on the known `scene-switch-timing` flake. The local
 native fixture count at `8edb1c0` is 178 `PASS` (177 plus the D7
 whole-pixel check).
 
+## Added after this record: `PageTurnView.PreferHighRefreshRate`
+
+`cd56e50` adds one public member pair to `PageTurnView`:
+`PreferHighRefreshRate` (bindable `bool`, default `false`) and
+`PreferHighRefreshRateProperty`. It is an addition: package validation
+against 0.1.2 still passes with no suppressions, the shipped default stays a
+60 fps cap, and the internal R2 switch stays off. The Benchmark scene has a
+"120 Hz" switch for the R2 device checks below, and the demo's iOS Info.plist
+now declares `CADisableMinimumFrameDurationOnPhone`. Evidence, including a
+native fixture failure in `SnapshotCaptureTests` that the base commit shares
+on this host: [R2 addendum](../r2-2026-12/README.md#addendum-2026-12-07-public-opt-in-preferhighrefreshrate).
+
 ## S5 benchmark against the baseline
 
 `dotnet run --project tests/PageCurl.Benchmarks/PageCurl.Benchmarks.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0 -- --markdown`,

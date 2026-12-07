@@ -35,7 +35,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | done 7a06e75 |
 | G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | blocked: device evidence (impl 79ba9a1) — **Gate** |
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | done 3958403 (not device-verified) |
-| R2 | 2 Renderer | Display-synchronized frame clock | S2 | blocked: device evidence (impl 094d5a0) — **Gate** for 120 Hz |
+| R2 | 2 Renderer | Display-synchronized frame clock | S2 | blocked: device evidence (impl 094d5a0) — **Gate** for 120 Hz; public opt-in PreferHighRefreshRate added cd56e50 |
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | done 24c89e6 (not device-verified) |
 | R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified) |
 | R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified) |
