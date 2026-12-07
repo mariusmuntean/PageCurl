@@ -21,6 +21,26 @@ page is idle. Faster settling on 120 Hz displays is not enabled yet. When it
 is, iPhone apps will need the `CADisableMinimumFrameDurationOnPhone` Info.plist
 key set to `true`; iOS keeps an app at 60 Hz without it.
 
+## Rendering choices
+
+Version 0.2.0 adds these choices. Their defaults draw as 0.1.2 did; the
+library may change what `Auto` means once device measurements justify it,
+so set an explicit value if you need a fixed behavior.
+
+| Setting | `Auto` today | Other values |
+| --- | --- | --- |
+| `PageCurlOptions.Tessellation` | `Grid` (64 by 64 mesh) on GPU views; adaptive on CPU drawing | `Grid`, `Adaptive` (strips and wedges that follow the curl, about a twentieth of the vertices) |
+| `PageTurnView.RenderBackend` (needs `UsePageCurl()`) | GPU, switching once to CPU drawing when the GPU view fails | `Gpu` (no fallback), `Software` (always CPU; turns in motion at half resolution) |
+| `PageTurnView.GpuApi` (needs `UsePageCurl()`) | SkiaSharp's view: OpenGL ES on iOS, Metal on Mac Catalyst, OpenGL on Android, ANGLE on Windows | `OpenGL` (SkiaSharp's view), `Metal` (iOS and Mac Catalyst; ignored elsewhere) |
+| `PageTurnView.LightingQuality` | `Vertex` (per-vertex shading) | `Shader` (GPU highlight and shadows; CPU drawing keeps per-vertex shading) |
+
+`ActiveRenderBackend`, `ActiveTessellation` and `ActiveLightingQuality` report
+what a view actually draws with. `PageCurlView.Renderer` and
+`PageSpreadView.Overlay` expose the same properties. Adaptive meshes, Metal and
+shader lighting have run on Mac Catalyst and the iOS simulator only; measure
+them on your devices before enabling them. See the
+[0.2.0 release notes](https://github.com/mariusmuntean/PageCurl/blob/master/docs/releases/0.2.0.md).
+
 ## Before shipping your reader
 
 Test on your supported hardware and OS versions. Measure frame pacing, memory

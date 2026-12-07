@@ -28,7 +28,7 @@ Mac Catalyst demo at normal speed.
 Install from your MAUI application's directory:
 
 ```bash
-dotnet add package PageCurl.Maui --version 0.1.2
+dotnet add package PageCurl.Maui --version 0.2.0
 ```
 
 `PageCurl.Core` comes transitively with the MAUI package.
@@ -41,6 +41,17 @@ Register SkiaSharp in your MAUI app:
 using SkiaSharp.Views.Maui.Controls.Hosting;
 builder.UseMauiApp<App>().UseSkiaSharp();
 ```
+
+Optionally also call `UsePageCurl()` (namespace `PageCurl.Maui`) after
+`UseSkiaSharp()`. It registers the PageCurl handler, which falls back once to
+CPU drawing when a GPU view cannot draw and lets views choose a GPU view
+(`GpuApi`, Metal on iOS and Mac Catalyst) and drawing (`RenderBackend`).
+Without it the control draws through SkiaSharp's own view, as in 0.1.2.
+
+Version 0.2.0 is additive: settling on the display's clock, textures uploaded
+while idle and single-pass Apple snapshots are on by default; adaptive meshes,
+Metal and shader lighting are opt-in until device evidence exists. See the
+[0.2.0 release notes](docs/releases/0.2.0.md).
 
 The [quick start](docs/site/getting-started.md) covers XAML setup and navigation;
 the [small reader example](docs/site/spreads.md#small-reader-example) adds a complete

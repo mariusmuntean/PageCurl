@@ -21,6 +21,11 @@ The project pins `SkiaSharp.Views.Maui.Controls` 4.150.1. Keep SkiaSharp and
 MAUI on the same .NET major line when upgrading. Package restore success does
 not prove that the native workload, signing, simulator, or device path works.
 
+The rendering paragraphs below describe 0.2.0. The
+[0.2.0 release notes](releases/0.2.0.md) list which paths are on by default,
+which are opt-in and which are gated on device evidence; none of the 0.2.0
+paths has run on a physical device yet.
+
 By default the control is drawn by SkiaSharp's `SKGLView` handler, whose
 native view is a `GLKView`-based OpenGL ES view on iOS, an `SKMetalView` on
 Mac Catalyst, an OpenGL texture view on Android and an ANGLE swap-chain panel

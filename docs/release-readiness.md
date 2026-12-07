@@ -1,5 +1,26 @@
 # Release readiness
 
+## 0.2.0
+
+Version 0.2.0 (performance and samples plan) is prepared on `perf-and-samples`
+with the package version bumped; it is not tagged or published. See the
+[release notes](releases/0.2.0.md) and the
+[validation record](validation/release-0.2.0-2026-12/README.md). Its gate is
+open: the plan requires physical-device numbers before and after, and none
+exist. Before publishing, the maintainer needs:
+
+- the device checks listed per platform in the validation record, at least the
+  S6 baseline runs on a recent iPhone, a mid-range Android phone and a Mac;
+- a hosted Verify run on the release commit (all four jobs);
+- the usual complete distribution, API compatibility against 0.1.2 and a
+  fresh external consumer from NuGet.org after publication.
+
+The gated defaults (adaptive meshes, Metal on Apple, shader lighting, 120 Hz
+settling) stay off in 0.2.0 and can each be enabled in a later release after
+their device checks pass; enabling one needs no public API change.
+
+## 0.1.2 and earlier
+
 The core behavior and public MAUI surface are implemented. Version 0.1.2 is
 published on NuGet.org and GitHub with complete packages and symbols. It corrects
 NuGet README formatting and leaves library behavior unchanged from 0.1.1.

@@ -12,7 +12,7 @@ The complete example below, running on an iPhone simulator during a drag:
 Install from your MAUI application's directory:
 
 ```bash
-dotnet add package PageCurl.Maui --version 0.1.2
+dotnet add package PageCurl.Maui --version 0.2.0
 ```
 
 The package includes `PageCurl.Core` transitively. The 0.x API may change
@@ -36,6 +36,17 @@ using SkiaSharp.Views.Maui.Controls.Hosting;
 
 var builder = MauiApp.CreateBuilder();
 builder.UseMauiApp<App>().UseSkiaSharp();
+```
+
+Optionally register the PageCurl handler as well. It draws through the same
+GPU view, switches once to CPU drawing when that view cannot draw (for example
+on an emulator or a remote session without a usable GPU), and enables the
+`RenderBackend` and `GpuApi` choices described in [platform support](platforms.md#rendering-choices):
+
+```csharp
+using PageCurl.Maui;
+
+builder.UseMauiApp<App>().UseSkiaSharp().UsePageCurl();
 ```
 
 ## Display a live page
