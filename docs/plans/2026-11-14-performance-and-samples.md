@@ -47,7 +47,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | done 7e62b9a (not device-verified) |
 | D5 | 3 Samples | Calendar flip (top anchor) | D1 | done 7062248 (not device-verified) |
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | done 871810a (not device-verified) |
-| D7 | 3 Samples | Book reader with real paginated text | D1, D6 | todo |
+| D7 | 3 Samples | Book reader with real paginated text | D1, D6 | done 8ed3065 (not device-verified) |
 | D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | todo |
 | X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | todo — **Gate** |
 
@@ -529,6 +529,18 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 - Public-domain text paginated into `PageSpreadView` pages, with a page
   scrubber and an odd final page; snapshot windowing keeps memory bounded over
   many pages (assert this in the fixture).
+- **Status note (2026-12-07):** done in `8ed3065`. New scene "08  Book":
+  chapters I and II of *Alice's Adventures in Wonderland* (public domain,
+  bundled 23 KB text; source and license in `THIRD-PARTY-NOTICES.md`) set
+  into 29 pages by a fixed width table, so pages are the same everywhere; a
+  page slider under the spread; the book ends on an odd page over a blank
+  sheet. Only the six pages around the open spread exist as views. The
+  documented reader example stays unchanged (it is compiled verbatim). New
+  native suite `book-reader` (5 PASS, about 3.9 s) asserts by snapshot count
+  that the spread holds one live snapshot per occupied slot (at most 6 of 45
+  captured) and disposes the rest. No library change; Mac Catalyst app
+  +284 KB. iOS simulator and Android builds deferred to the phase-end check.
+  See `docs/validation/d7-2026-12/README.md`.
 
 ### D8 — High-detail page
 
