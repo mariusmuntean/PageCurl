@@ -13,6 +13,33 @@ internal static class PublicApiTests
         Finite_dim_factors_are_clamped_consistently();
         Invalid_numeric_options_preserve_the_last_valid_configuration();
         Reduced_motion_pointer_cancellation_completes_once_without_settling();
+        Prefer_high_refresh_rate_is_a_public_bindable_opt_in_that_defaults_off();
+    }
+
+    // Plan item R2: the 120 Hz cap is a public per-view opt-in; the shipped default stays 60.
+    private static void Prefer_high_refresh_rate_is_a_public_bindable_opt_in_that_defaults_off()
+    {
+        var property = typeof(PageTurnView).GetProperty(nameof(PageTurnView.PreferHighRefreshRate));
+        TestAssert.True(property is { PropertyType: var type, CanRead: true, CanWrite: true } && type == typeof(bool)
+                && property.GetMethod!.IsPublic && property.SetMethod!.IsPublic,
+            "PreferHighRefreshRate is not a public read-write bool.");
+        var field = typeof(PageTurnView).GetField(nameof(PageTurnView.PreferHighRefreshRateProperty));
+        TestAssert.True(field is { IsPublic: true, IsStatic: true, IsInitOnly: true }
+                && ReferenceEquals(field.GetValue(null), PageTurnView.PreferHighRefreshRateProperty),
+            "PreferHighRefreshRateProperty is not a public static readonly field.");
+        var bindable = PageTurnView.PreferHighRefreshRateProperty;
+        TestAssert.Equal(nameof(PageTurnView.PreferHighRefreshRate), bindable.PropertyName);
+        TestAssert.Equal(typeof(bool), bindable.ReturnType);
+        TestAssert.Equal(typeof(PageTurnView), bindable.DeclaringType);
+        TestAssert.False(bindable.IsReadOnly);
+
+        var view = new PageTurnView();
+        TestAssert.False(view.PreferHighRefreshRate, "PreferHighRefreshRate is on by default.");
+        TestAssert.False((bool)view.GetValue(bindable));
+        view.SetValue(bindable, true);
+        TestAssert.True(view.PreferHighRefreshRate);
+        view.PreferHighRefreshRate = false;
+        TestAssert.False((bool)view.GetValue(bindable));
     }
 
     private static void Constructor_preserves_supplied_interaction_options()

@@ -156,10 +156,13 @@ explains the Benchmark scene's pickers and the A, B, B, A, A, B run order.
 3. **R2, frame clock** ([R2](../r2-2026-12/README.md#device-check-needed-maintainer)):
    60 Hz settle intervals with no hitches and no idle frames, against
    `FrameClock.UseDisplayClockByDefault = false`; the 120 Hz gate on a
-   ProMotion iPhone with `HighRefreshRateByDefault = true` and the
-   `CADisableMinimumFrameDurationOnPhone` key (8.3 ms intervals, same turn
+   ProMotion iPhone with the Benchmark scene's "120 Hz" switch on
+   (`PreferHighRefreshRate`; or `PAGECURL_DEMO_HIGH_REFRESH=true`, no code
+   change) and the `CADisableMinimumFrameDurationOnPhone` key, which the demo
+   now declares (overlay "Frame cap: 120 fps requested, 120 active"; 8.3 ms intervals, same turn
    duration, no worse worst frame or throttling over five minutes); a 60 Hz
-   iPhone without the key stays at 60 Hz; switching scenes, backgrounding and
+   iPhone stays at 60 Hz (to check the missing key, remove it from a local
+   build: the overlay then says "60 active"); switching scenes, backgrounding and
    rotating mid-settle stop the callbacks without a crash. R5/R6 check 6:
    both views settle at 60 Hz while the switch is off.
 4. **R1, idle pre-upload** ([R1](../r1-2026-12/README.md#device-check-needed-maintainer)):
@@ -189,7 +192,8 @@ explains the Benchmark scene's pickers and the A, B, B, A, A, B run order.
    (check 2 above).
 2. **R2**: 60 Hz `Choreographer` intervals (`dumpsys gfxinfo ... framestats`)
    against the old timer; the 120 Hz gate on a 90 or 120 Hz phone
-   (`HighRefreshRateByDefault = true`); lifecycle checks as
+   (Benchmark "120 Hz" switch on); note the overlay's screen rate, since the
+   library does not ask Android to change the display mode; lifecycle checks as
    for iOS.
 3. **R1**: first drag frame with and without pre-upload (Android GPU Inspector
    or `dumpsys gfxinfo`); scene switches and backgrounding.

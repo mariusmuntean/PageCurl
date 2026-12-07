@@ -109,7 +109,46 @@ internal sealed class PerformanceMonitor
             DescribeBackend(_target.RenderBackend, _target.ActiveRenderBackend, _target.GpuApi),
             DescribeMesh(_target.ActiveTessellation, options),
             "Last active vertices: " + vertices,
-            DescribeLighting(_target.LightingQuality, _target.ActiveLightingQuality));
+            DescribeLighting(_target.LightingQuality, _target.ActiveLightingQuality),
+            DescribeFrameRate(_target.PreferHighRefreshRate, DisplayMaximumFramesPerSecond(_target)));
+    }
+
+    /// <summary>The cap PageTurnView applies to turns: 120 with PreferHighRefreshRate, else 60.</summary>
+    internal static int RequestedFrameRateCap(bool preferHighRefreshRate) => preferHighRefreshRate ? 120 : 60;
+
+    // Plan item R2: the cap the view asks for, and the rate it can reach here,
+    // which the screen (or, on iPhone, the missing Info.plist key) may lower.
+    internal static string DescribeFrameRate(bool preferHighRefreshRate, int? displayMaximum)
+    {
+        var requested = RequestedFrameRateCap(preferHighRefreshRate);
+        if (displayMaximum is not > 0) return string.Format(CultureInfo.InvariantCulture, "Frame cap: {0} fps requested", requested);
+        return string.Format(CultureInfo.InvariantCulture, "Frame cap: {0} fps requested, {1} active ({2} Hz screen)",
+            requested, Math.Min(requested, displayMaximum.Value), displayMaximum.Value);
+    }
+
+    // The highest rate the view's screen offers this app, or null where it is
+    // not known. iOS keeps iPhone apps at 60 Hz without
+    // CADisableMinimumFrameDurationOnPhone in Info.plist; Android reports the
+    // display's current rate, which Choreographer follows.
+    internal static int? DisplayMaximumFramesPerSecond(View view)
+    {
+#if IOS || MACCATALYST
+        if (view.Handler?.PlatformView is not UIKit.UIView native || native.Window?.WindowScene?.Screen is not { } screen) return null;
+        var maximum = (int)screen.MaximumFramesPerSecond;
+        if (OperatingSystem.IsIOS() && !OperatingSystem.IsMacCatalyst()
+            && UIKit.UIDevice.CurrentDevice.UserInterfaceIdiom == UIKit.UIUserInterfaceIdiom.Phone
+            && !(Foundation.NSBundle.MainBundle.ObjectForInfoDictionary("CADisableMinimumFrameDurationOnPhone") is Foundation.NSNumber allowed && allowed.BoolValue))
+        {
+            maximum = Math.Min(maximum, 60);
+        }
+
+        return maximum > 0 ? maximum : null;
+#elif ANDROID
+        var rate = (view.Handler?.PlatformView as Android.Views.View)?.Display?.RefreshRate ?? 0;
+        return rate > 0 ? (int)Math.Round(rate) : null;
+#else
+        return null;
+#endif
     }
 
     /// <summary>Whether the PageCurl handler can host its Metal view: iOS and Mac Catalyst.</summary>

@@ -19,6 +19,7 @@ internal static class BenchmarkSceneTests
     private static readonly string[] LaunchVariables =
     {
         "PAGECURL_DEMO_SCENE", "PAGECURL_DEMO_MESH", "PAGECURL_DEMO_BACKEND", "PAGECURL_DEMO_GPU_API", "PAGECURL_DEMO_LIGHTING",
+        "PAGECURL_DEMO_HIGH_REFRESH",
     };
 
     public static async Task RunAsync(Window window, List<string> results)
@@ -66,6 +67,25 @@ internal static class BenchmarkSceneTests
         Require(Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
             $"The Benchmark pickers changed the other scenes: {Settings(renderers)}.");
 
+        // Plan item R2: the 120 Hz switch sits with the pickers, is labelled, starts
+        // off (the library's 60 fps default) and sets the public opt-in on this renderer only.
+        var highRefresh = page.FindByName<Switch>("BenchmarkHighRefreshSwitch");
+        var highRefreshRow = highRefresh.Parent as Grid;
+        Require(highRefreshRow is not null && ReferenceEquals(highRefreshRow.Parent, page.FindByName<VerticalStackLayout>("BenchmarkOptions"))
+                && highRefreshRow.Children.OfType<VerticalStackLayout>().SelectMany(stack => stack.Children.OfType<Label>()).Any(label => label.Text == "120 Hz")
+                && !string.IsNullOrWhiteSpace(SemanticProperties.GetDescription(highRefresh))
+                && SemanticProperties.GetDescription(highRefresh)!.Contains("120", StringComparison.Ordinal),
+            "The Benchmark options have no labelled 120 Hz switch.");
+        Require(!highRefresh.IsToggled && !view.PreferHighRefreshRate
+                && metrics.Text?.Contains("Frame cap: 60 fps requested", StringComparison.Ordinal) == true,
+            $"The Benchmark renderer did not start at the 60 fps default: {metrics.Text}");
+        highRefresh.IsToggled = true;
+        Require(view.PreferHighRefreshRate && view.Handler is not null && ReferenceEquals(page.BenchmarkPageView, view)
+                && metrics.Text?.Contains("Frame cap: 120 fps requested", StringComparison.Ordinal) == true,
+            $"The 120 Hz switch did not opt the same renderer in: {metrics.Text}");
+        Require(renderers.All(renderer => !renderer.PreferHighRefreshRate),
+            "The 120 Hz switch changed the other scenes.");
+
         var front = view.FrontImage;
         page.FindByName<Picker>("BenchmarkMeshPicker").SelectedIndex = 2;
         var adaptive = page.BenchmarkPageView;
@@ -73,6 +93,7 @@ internal static class BenchmarkSceneTests
                 && adaptive.ActiveTessellation == PageMeshTessellation.Adaptive,
             "Choosing the adaptive mesh did not replace the renderer with an adaptive one.");
         Require(adaptive!.RenderBackend == PageRenderBackend.Gpu && adaptive.GpuApi == PageGpuApi.Metal && adaptive.LightingQuality == PageLightingQuality.Shader
+                && adaptive.PreferHighRefreshRate
                 && adaptive.IsVisible && ReferenceEquals(adaptive.Parent, stage) && ReferenceEquals(adaptive.FrontImage, front),
             "The replacement renderer lost the scene's settings or page.");
         Require(view.Parent is null && view.Handler is null && view.FrontImage is null && !view.PerformanceDiagnosticsEnabled
@@ -82,7 +103,7 @@ internal static class BenchmarkSceneTests
                 && metrics.Text?.Contains("Mesh: adaptive (strips and wedges)", StringComparison.Ordinal) == true
                 && metrics.Text.Contains("Lighting: shader (GPU)", StringComparison.Ordinal),
             $"The overlay does not describe the Benchmark renderer: {metrics.Text}");
-        results.Add($"PASS D3 Benchmark scene creates its renderer on first open; mesh, drawing, graphics view and lighting apply to it alone ({watch.ElapsedMilliseconds} ms)");
+        results.Add($"PASS D3 Benchmark scene creates its renderer on first open; mesh, drawing, graphics view, lighting and 120 Hz apply to it alone ({watch.ElapsedMilliseconds} ms)");
 
         await WaitUntilAsync(() => adaptive.LastContentViewport.IsValid && page.FindByName<Button>("NextButton").IsEnabled);
         var motion = page.FindByName<Switch>("ReduceMotionSwitch");
@@ -93,7 +114,7 @@ internal static class BenchmarkSceneTests
             // are checked from the renderer's completion event.
             var pickerEnabledDuringRun = new List<bool>();
             void OnCompleted(object? sender, PageTurnCompletedEventArgs args) =>
-                pickerEnabledDuringRun.Add(page.FindByName<Picker>("BenchmarkMeshPicker").IsEnabled);
+                pickerEnabledDuringRun.Add(page.FindByName<Picker>("BenchmarkMeshPicker").IsEnabled || highRefresh.IsEnabled);
             adaptive.PageTurnCompleted += OnCompleted;
             var runWatch = Stopwatch.StartNew();
             Click(page, "BenchmarkRunButton");
@@ -101,9 +122,9 @@ internal static class BenchmarkSceneTests
             adaptive.PageTurnCompleted -= OnCompleted;
             var report = page.FindByName<Label>("PerformanceRunLabel").Text ?? string.Empty;
             Require(pickerEnabledDuringRun.Count == 20 && !pickerEnabledDuringRun.Any(enabled => enabled),
-                $"The mesh picker was enabled during {pickerEnabledDuringRun.Count(enabled => enabled)} of {pickerEnabledDuringRun.Count} turns.");
+                $"The mesh picker or 120 Hz switch was enabled during {pickerEnabledDuringRun.Count(enabled => enabled)} of {pickerEnabledDuringRun.Count} turns.");
             Require(report.StartsWith("Run: 20/20 turns", StringComparison.Ordinal) && counter.Text == "07 / 08"
-                    && page.FindByName<Picker>("BenchmarkMeshPicker").IsEnabled && page.FindByName<Button>("BenchmarkRunButton").IsEnabled,
+                    && page.FindByName<Picker>("BenchmarkMeshPicker").IsEnabled && highRefresh.IsEnabled && page.FindByName<Button>("BenchmarkRunButton").IsEnabled,
                 $"The Benchmark run reported \"{report}\" and ended on {counter.Text}.");
             results.Add($"PASS D3 Benchmark scene runs 20 turns through the command path on its renderer ({runWatch.ElapsedMilliseconds} ms, reduced motion)");
         }
@@ -133,18 +154,21 @@ internal static class BenchmarkSceneTests
             Environment.SetEnvironmentVariable("PAGECURL_DEMO_BACKEND", "Software");
             Environment.SetEnvironmentVariable("PAGECURL_DEMO_GPU_API", "Metal");
             Environment.SetEnvironmentVariable("PAGECURL_DEMO_LIGHTING", "Shader");
+            Environment.SetEnvironmentVariable("PAGECURL_DEMO_HIGH_REFRESH", "true");
             var page = new MainPage();
             var view = page.BenchmarkPageView;
             Require(view is not null && view.IsVisible && page.FindByName<Label>("SceneTitleLabel").Text == "Benchmark",
                 "PAGECURL_DEMO_SCENE=Benchmark did not open the Benchmark scene.");
             Require(view!.Options.Tessellation == PageMeshTessellation.Adaptive && view.RenderBackend == PageRenderBackend.Software
-                    && view.GpuApi == PageGpuApi.Metal && view.LightingQuality == PageLightingQuality.Shader,
-                $"The launch variables requested {view.Options.Tessellation}, {view.RenderBackend}, {view.GpuApi}, {view.LightingQuality}.");
+                    && view.GpuApi == PageGpuApi.Metal && view.LightingQuality == PageLightingQuality.Shader
+                    && view.PreferHighRefreshRate && page.FindByName<Switch>("BenchmarkHighRefreshSwitch").IsToggled,
+                $"The launch variables requested {view.Options.Tessellation}, {view.RenderBackend}, {view.GpuApi}, {view.LightingQuality}, high refresh {view.PreferHighRefreshRate}.");
             var renderers = SceneRenderers(page, "Benchmark");
             Require(!page.FindByName<Switch>("PerformanceSwitch").IsToggled
-                    && Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto",
+                    && Settings(renderers) == "Auto/Auto/Auto,Auto/Auto/Auto,Auto/Auto/Auto"
+                    && renderers.All(renderer => !renderer.PreferHighRefreshRate),
                 $"The launch variables changed the other scenes: {Settings(renderers)}.");
-            results.Add("PASS D3 PAGECURL_DEMO_SCENE=Benchmark applies the mesh, drawing, graphics view and lighting variables to the scene");
+            results.Add("PASS D3 PAGECURL_DEMO_SCENE=Benchmark applies the mesh, drawing, graphics view, lighting and 120 Hz variables to the scene");
         }
         finally
         {

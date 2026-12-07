@@ -17,9 +17,20 @@ Minimum OS values come from the projects. A compile target such as
 
 Turns settle on the display's own clock (display link, Choreographer or
 CompositionTarget) at up to 60 frames per second, and no loop runs while the
-page is idle. Faster settling on 120 Hz displays is not enabled yet. When it
-is, iPhone apps will need the `CADisableMinimumFrameDurationOnPhone` Info.plist
-key set to `true`; iOS keeps an app at 60 Hz without it.
+page is idle. To let a view follow 90 and 120 Hz screens, set
+`PreferHighRefreshRate` to `true` on the `PageTurnView` (or on
+`PageCurlView.Renderer` and `PageSpreadView.Overlay`). Turns then run at up to
+120 frames per second, which uses more battery; 60 Hz screens are unaffected,
+and a change applies from the next turn.
+
+```csharp
+var view = new PageTurnView { PreferHighRefreshRate = true };
+```
+
+iPhone apps must also set the `CADisableMinimumFrameDurationOnPhone`
+Info.plist key to `true`; iOS keeps an app at 60 Hz without it. iPad and Mac
+need no key. On Android, frames follow the display's current refresh rate.
+The default stays at 60 until device measurements justify a change.
 
 ## Rendering choices
 
