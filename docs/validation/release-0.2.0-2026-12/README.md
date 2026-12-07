@@ -105,9 +105,14 @@ values are in the full reports (for example `cpu frame adaptive edge`
 ## Device checks still needed
 
 Device runs started on 2026-12-07; results are in the
-[device record](../devices-2026-12/README.md). Done so far (iPhone 17 Pro
-only): S6 baseline, R6/R5 Metal against GL in Single and Spread, R7 lighting
-in Single. Every other check below is open. Devices named by the plan (S6): a recent iPhone, an
+[device record](../devices-2026-12/README.md). Done so far: iPhone 17 Pro
+S6 baseline, R6/R5 Metal against GL in Single and Spread, R7 lighting in
+Single; Galaxy S24 (a flagship, not the mid-range phone) S6, G4 grid against
+adaptive (edge and cone), R2 60 Hz and the 120 Hz gate, R7 on OpenGL ES in
+Single and Spread, D1 memory (this branch only), part of the lifecycle checks
+and the accessibility labels. The S24 runs found a crash when a
+`PageTurnView` handler disconnects on Android (see the record). Every other
+check below is open. Devices named by the plan (S6): a recent iPhone, an
 older iPhone (A13 or earlier, for R6 and R7), a mid-range Android phone and a
 Mac. R2 also needs a ProMotion iPhone, a 60 Hz iPhone, a 90 or 120 Hz Android
 phone and a 60 Hz Android phone. Use the Release demo with the performance

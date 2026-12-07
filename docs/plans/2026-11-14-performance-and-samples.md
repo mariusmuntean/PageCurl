@@ -29,19 +29,19 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | S3 | 0 Safety net | Golden-image tests for the renderer (CPU raster, fixed poses) | S2 | done 6b7f1e2 |
 | S4 | 0 Safety net | Geometry reference mapping and property tests | S1 | done 698d22e |
 | S5 | 0 Safety net | Committed benchmark harness and recorded baseline | S2 | done 74f9d85 |
-| S6 | 0 Safety net | Demo performance overlay (device baseline capture) | S5 | done f51bc61 (not device-verified) |
+| S6 | 0 Safety net | Demo performance overlay (device baseline capture) | S5 | done f51bc61 (not device-verified); device evidence: see devices-2026-12 |
 | G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | done 1d23107 |
 | G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | done 03e4a8b |
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | done 7a06e75 |
-| G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | blocked: device evidence (impl 79ba9a1) — **Gate** |
+| G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | blocked: device evidence (impl 79ba9a1) — **Gate**; device evidence: see devices-2026-12 |
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | done 3958403 (not device-verified) |
-| R2 | 2 Renderer | Display-synchronized frame clock | S2 | blocked: device evidence (impl 094d5a0) — **Gate** for 120 Hz |
+| R2 | 2 Renderer | Display-synchronized frame clock | S2 | blocked: device evidence (impl 094d5a0) — **Gate** for 120 Hz; device evidence: see devices-2026-12 |
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | done 24c89e6 (not device-verified) |
 | R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified) |
-| R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified) |
-| R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate** |
-| R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166) |
-| D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | done 3b2d0b6 |
+| R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified); device evidence: see devices-2026-12 |
+| R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate**; device evidence: see devices-2026-12 |
+| R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166); device evidence: see devices-2026-12 |
+| D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | done 3b2d0b6; device evidence: see devices-2026-12 |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | done 64f6afe (not device-verified) |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
 | D4 | 3 Samples | Peel-to-reveal (pinned corner) | D1 | done 7e62b9a (not device-verified) |
