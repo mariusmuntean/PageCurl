@@ -115,7 +115,10 @@ clock: nothing is scheduled while hidden, one check per window, a fallback only
 after 3 s shown without a frame, none after a frame, a full new window after
 the view is hidden or shown again, nothing for `Gpu` or `Software`, and stale
 checks after teardown do nothing. Teardown disposes the surface and the owned
-low-resolution surface and keeps caller images. Software-renderer checks
+low-resolution surface and keeps caller images. A disconnect the way the demo's
+Benchmark mesh picker does it (`Handler.DisconnectHandler()`, which clears the
+handler's `PlatformView` first) must release the `Auto`, `Gpu` or `Software`
+surface without reading that property, and later requests create nothing. Software-renderer checks
 require adaptive meshes (wedges for pinned corners), no mipmaps or uploads,
 explicit tessellation options honored, and motion frames that are exact two by
 two replicas within 12 levels mean difference of the full frame (a two pixel
@@ -299,7 +302,9 @@ overlay switch stays off) and fit its rail button. Its mesh, drawing,
 graphics view and lighting pickers must change only that renderer and leave
 the Single, Spread and Content renderers at `Auto`; a mesh change must replace the
 renderer with one built for that mesh, carrying the other settings and page,
-releasing the old view's handler and keeping caller images. Its "Turn 20
+releasing the old view's handler and keeping caller images; under
+`PAGECURL_FIXTURE_USE_PAGECURL=1` the old PageCurl handler must also hold no
+surface and leave its container empty. Its "Turn 20
 pages" must complete 20 turns (with reduced motion) through the shared
 command path on its renderer, with the pickers disabled during the run.
 Leaving the scene must hide its renderer and the overlay.

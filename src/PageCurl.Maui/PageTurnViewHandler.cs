@@ -175,7 +175,9 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     {
         VirtualView.Loaded -= OnLoaded;
         CancelWatchdog();
-        ReleaseSurface();
+        // MAUI clears PlatformView before it calls DisconnectHandler, so the
+        // release uses the native view it passes in.
+        ReleaseSurface(platformView);
         base.DisconnectHandler(platformView);
     }
 
@@ -275,7 +277,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
             surface = SurfaceFactory(backend, this, MauiContext, VirtualView);
         }
 
-        ReleaseSurface();
+        ReleaseSurface(PlatformView);
         _surface = surface;
         _surfaceGpuApi = api;
         AddPlatformChild(surface.PlatformView);
@@ -286,14 +288,16 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         surface.Invalidate();
     }
 
-    private void ReleaseSurface()
+    // container: the native view hosting the surface. During DisconnectHandler
+    // only the argument MAUI passes is valid; PlatformView would throw.
+    private void ReleaseSurface(PlatformView container)
     {
         var surface = _surface;
         if (surface is null) return;
         _surface = null;
         _surfaceGpuApi = null;
         CancelWatchdog();
-        RemovePlatformChild(surface.PlatformView);
+        RemovePlatformChild(container, surface.PlatformView);
         surface.Dispose();
         _lastCanvasSize = default;
         _lastContext = null;
@@ -513,7 +517,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         PlatformView.AddSubview(view);
     }
 
-    private static void RemovePlatformChild(object? child)
+    private static void RemovePlatformChild(PlatformView container, object? child)
     {
         if (child is UIKit.UIView view) view.RemoveFromSuperview();
     }
@@ -545,9 +549,9 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
             Android.Views.ViewGroup.LayoutParams.MatchParent));
     }
 
-    private void RemovePlatformChild(object? child)
+    private static void RemovePlatformChild(PlatformView container, object? child)
     {
-        if (child is Android.Views.View view) PlatformView.RemoveView(view);
+        if (child is Android.Views.View view) container.RemoveView(view);
     }
 #elif WINDOWS
     private static bool IsContainerShown(PlatformView container)
@@ -575,9 +579,9 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
         if (child is Microsoft.UI.Xaml.UIElement element) PlatformView.Children.Add(element);
     }
 
-    private void RemovePlatformChild(object? child)
+    private static void RemovePlatformChild(PlatformView container, object? child)
     {
-        if (child is Microsoft.UI.Xaml.UIElement element) PlatformView.Children.Remove(element);
+        if (child is Microsoft.UI.Xaml.UIElement element) container.Children.Remove(element);
     }
 #else
     private static bool IsContainerShown(PlatformView container) => false;
@@ -586,7 +590,7 @@ internal sealed class PageTurnViewHandler : ViewHandler<PageTurnView, PlatformVi
     {
     }
 
-    private static void RemovePlatformChild(object? child)
+    private static void RemovePlatformChild(PlatformView container, object? child)
     {
     }
 #endif
