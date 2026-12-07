@@ -49,7 +49,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | done 871810a (not device-verified) |
 | D7 | 3 Samples | Book reader with real paginated text | D1, D6 | done 8ed3065 (not device-verified) |
 | D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | done 9a07bf1 (not device-verified) |
-| X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | todo — **Gate** |
+| X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | blocked: device evidence (prep 8114c4b) — **Gate** |
 
 ## Ground rules
 
