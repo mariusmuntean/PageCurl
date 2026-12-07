@@ -48,7 +48,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D5 | 3 Samples | Calendar flip (top anchor) | D1 | done 7062248 (not device-verified) |
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | done 871810a (not device-verified) |
 | D7 | 3 Samples | Book reader with real paginated text | D1, D6 | done 8ed3065 (not device-verified) |
-| D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | todo |
+| D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | done 9a07bf1 (not device-verified) |
 | X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | todo — **Gate** |
 
 ## Ground rules
@@ -546,6 +546,12 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
 
 - Replace the 2× "Inspect a larger image" page with content that justifies its
   resolution (fine print or a map), and keep it in the S5/S6 stress run.
+- **Done** (`9a07bf1`): page 7 is a town map drawn in code
+  (`DetailMapPage`), still 1800x2400 at index 6, so Single, Benchmark and the
+  scripted run turn the same 2x page. The S5 harness does not use the demo
+  set and no golden uses it. New fixture suite `detail-page`. iOS simulator
+  and Android builds deferred to the phase-end check. See
+  `docs/validation/d8-2026-12/README.md`.
 
 ---
 
