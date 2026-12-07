@@ -50,11 +50,13 @@ lists public signatures.
 
 ## Try the sample
 
-The sample has Single, Spread, Content, Benchmark, Peel, Calendar and Magazine
-scenes. It demonstrates navigation boundaries, edge/corner anchors, a sticky
-note peeled from a pinned corner to reveal an answer, a wall calendar whose
-months flip up over a top binding, a magazine whose full-bleed pictures run
-across both pages of a spread, page-back choices (the front
+The sample has Single, Spread, Content, Benchmark, Peel, Calendar, Magazine
+and Book scenes. It demonstrates navigation boundaries, edge/corner anchors, a
+sticky note peeled from a pinned corner to reveal an answer, a wall calendar
+whose months flip up over a top binding, a magazine whose full-bleed pictures
+run across both pages of a spread, a book reader with two public-domain
+chapters set into pages, a page slider and an odd final page, page-back
+choices (the front
 reversed, a plain color or the next page), live controls, local video,
 reduced motion and haptics. Its Options panel has a
 performance overlay with a scripted 20-page run for measuring frame times,

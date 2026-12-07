@@ -109,6 +109,24 @@ public partial class MainPage : ContentPage
     private LazyImageSet? _magazineImages;
     private int? _magazineContentIndex;
 
+    // The Book scene (plan item D7): two chapters of a public-domain novel,
+    // set into pages once (BookPagination) and drawn as text (BookPageView).
+    // Only the six pages a spread needs (the open pages, the backs of the
+    // sheets that can turn and the pages under them) exist as views at any
+    // time, and the spread's snapshots follow those views, so memory does not
+    // grow with the page count. A slider under the book jumps to any spread.
+    // Created on first open; its page shape is fixed, so the Page shape option
+    // does not apply.
+    private BookPageStyle? _bookStyle;
+    private PageSpreadNavigationState? _bookNavigation;
+    private PageSpreadView? _bookView;
+    private Grid? _bookScene;
+    private Slider? _bookScrubber;
+    private Label? _bookScrubberLabel;
+    private int? _bookContentIndex;
+    private bool _bookScrubbing;
+    private bool _bookScrubberSync;
+
     public MainPage()
     {
         InitializeComponent();
@@ -236,6 +254,7 @@ public partial class MainPage : ContentPage
         ClearAllContent();
         _spreadContentIndex = null;
         _magazineContentIndex = null;
+        _bookContentIndex = null;
         if (_interactivePage is not null) _interactivePage.ContentChanged -= OnInteractiveContentChanged;
         _interactivePage = null;
         _videoPage?.Dispose();
@@ -306,19 +325,21 @@ public partial class MainPage : ContentPage
         if (scene == ShowcaseScene.Peel) EnsurePeelView();
         if (scene == ShowcaseScene.Calendar) EnsureCalendarView();
         if (scene == ShowcaseScene.Magazine) EnsureMagazineView();
+        if (scene == ShowcaseScene.Book) EnsureBookView();
         if (_spreadView is not null) _spreadView.IsVisible = scene == ShowcaseScene.Spread;
         if (_contentView is not null) _contentView.IsVisible = scene == ShowcaseScene.Content;
         if (_benchmarkView is not null) _benchmarkView.IsVisible = scene == ShowcaseScene.Benchmark;
         if (_peelView is not null) _peelView.IsVisible = scene == ShowcaseScene.Peel;
         if (_calendarView is not null) _calendarView.IsVisible = scene == ShowcaseScene.Calendar;
         if (_magazineView is not null) _magazineView.IsVisible = scene == ShowcaseScene.Magazine;
+        if (_bookView is not null) _bookScene!.IsVisible = _bookView.IsVisible = scene == ShowcaseScene.Book;
         UpdatePerformanceOverlayVisibility();
         ContentOptions.IsVisible = scene == ShowcaseScene.Content;
         BacksideOptions.IsVisible = scene == ShowcaseScene.Single;
         BenchmarkOptions.IsVisible = scene == ShowcaseScene.Benchmark;
         PerformanceSwitchGroup.IsVisible = scene != ShowcaseScene.Benchmark;
-        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel or ShowcaseScene.Calendar or ShowcaseScene.Magazine);
-        RatioOptions.IsVisible = scene is not (ShowcaseScene.Peel or ShowcaseScene.Calendar or ShowcaseScene.Magazine);
+        AnchorOptions.IsVisible = scene is not (ShowcaseScene.Spread or ShowcaseScene.Peel or ShowcaseScene.Calendar or ShowcaseScene.Magazine or ShowcaseScene.Book);
+        RatioOptions.IsVisible = scene is not (ShowcaseScene.Peel or ShowcaseScene.Calendar or ShowcaseScene.Magazine or ShowcaseScene.Book);
         SceneTitleLabel.Text = scene switch
         {
             ShowcaseScene.Single => "One page",
@@ -328,6 +349,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Peel => "Peel to reveal",
             ShowcaseScene.Calendar => "Calendar flip",
             ShowcaseScene.Magazine => "Magazine spread",
+            ShowcaseScene.Book => "Book reader",
             _ => "Page curl",
         };
         OptionsTitleLabel.Text = scene switch
@@ -338,6 +360,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Peel => "Note options",
             ShowcaseScene.Calendar => "Calendar options",
             ShowcaseScene.Magazine => "Magazine options",
+            ShowcaseScene.Book => "Book options",
             _ => "Page options",
         };
         PageHintLabel.Text = scene switch
@@ -348,6 +371,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Peel => "Peel the note from its lower-right corner.",
             ShowcaseScene.Calendar => "Lift the bottom edge up over the top.",
             ShowcaseScene.Magazine => "Drag the outer edge of either page.",
+            ShowcaseScene.Book => "Drag the outer edge of either page.",
             _ => "Drag from any free edge or corner.",
         };
         DetailLabel.Text = scene switch
@@ -358,6 +382,7 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Peel => "Its top-left corner stays stuck. Peel past halfway, or use Next, to see the answer.",
             ShowcaseScene.Calendar => "The top edge stays bound. Lift from the right half for the next month, or the left half for the previous one.",
             ShowcaseScene.Magazine => "Each picture runs across the fold. The turning page carries half of the next one.",
+            ShowcaseScene.Book => "The first two chapters of Alice’s Adventures in Wonderland. Use the slider under the book to jump to any page.",
             _ => "The page follows the pointer without stretching.",
         };
 
@@ -378,6 +403,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Peel => MobilePeelSceneButton,
         ShowcaseScene.Calendar => MobileCalendarSceneButton,
         ShowcaseScene.Magazine => MobileMagazineSceneButton,
+        ShowcaseScene.Book => MobileBookSceneButton,
         _ => MobileSingleSceneButton,
     };
 
@@ -431,6 +457,8 @@ public partial class MainPage : ContentPage
             ShowcaseScene.Calendar => EnsureCalendarView().TryTurn(direction),
             ShowcaseScene.Magazine when direction == PageTurnDirection.Forward => EnsureMagazineView().TryTurnForward(),
             ShowcaseScene.Magazine => EnsureMagazineView().TryTurnBackward(),
+            ShowcaseScene.Book when direction == PageTurnDirection.Forward => EnsureBookView().TryTurnForward(),
+            ShowcaseScene.Book => EnsureBookView().TryTurnBackward(),
             _ => false,
         };
         if (!started)
@@ -450,6 +478,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Peel => EnsurePeelView(),
         ShowcaseScene.Calendar => EnsureCalendarView(),
         ShowcaseScene.Magazine => EnsureMagazineView().Overlay,
+        ShowcaseScene.Book => EnsureBookView().Overlay,
         _ => SinglePageView,
     };
 
@@ -531,8 +560,8 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
-    // The renderers of the Single, Spread, Content, Peel, Calendar and Magazine scenes created so far.
-    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView, EnsureCalendarView, EnsureMagazineView).
+    // The renderers of the Single, Spread, Content, Peel, Calendar, Magazine and Book scenes created so far.
+    // Scenes opened later copy Single's settings (EnsureSpreadView, EnsureContentView, EnsurePeelView, EnsureCalendarView, EnsureMagazineView, EnsureBookView).
     private IEnumerable<PageTurnView> SceneRenderers()
     {
         yield return SinglePageView;
@@ -541,6 +570,7 @@ public partial class MainPage : ContentPage
         if (_peelView is not null) yield return _peelView;
         if (_calendarView is not null) yield return _calendarView;
         if (_magazineView is not null) yield return _magazineView.Overlay;
+        if (_bookView is not null) yield return _bookView.Overlay;
     }
 
     private PageSpreadView EnsureSpreadView()
@@ -696,6 +726,153 @@ public partial class MainPage : ContentPage
         };
         AddSceneView(view, "MagazinePageView");
         return _magazineView = view;
+    }
+
+    private PageSpreadView EnsureBookView()
+    {
+        if (_bookView is not null) return _bookView;
+        var style = _bookStyle ??= new BookPageStyle(BookPagination.Load());
+        var navigation = _bookNavigation = new PageSpreadNavigationState(style.Book.PageCount);
+        var shown = _scene == ShowcaseScene.Book;
+        var view = new PageSpreadView
+        {
+            IsVisible = shown,
+            PageAspectRatio = BookPageStyle.PageAspectRatio,
+            GutterWidth = 2,
+            PageChangeThreshold = SinglePageView.PageChangeThreshold,
+            FlickEnabled = SinglePageView.FlickEnabled,
+            ReduceMotion = SinglePageView.ReduceMotion,
+        };
+        CopyRendererSettings(view.Overlay);
+        view.PageTurnCompleted += OnPageTurnCompleted;
+        view.PageChangeThresholdCrossed += OnThresholdCrossed;
+        view.SnapshotFailed += OnSnapshotFailed;
+        view.PropertyChanged += (_, e) =>
+        {
+            if (_scene == ShowcaseScene.Book && e.PropertyName is nameof(PageSpreadView.CanTurnForward) or nameof(PageSpreadView.CanTurnBackward))
+                UpdateNavigationButtons();
+        };
+
+        // The slider picks a spread; while it is dragged it only previews
+        // the pages, and the book moves when it is let go. Keyboard and
+        // screen-reader adjustments move the book at once.
+        var scrubber = new Slider
+        {
+            Minimum = 0,
+            Maximum = Math.Max(1, SpreadCount(navigation) - 1),
+            MinimumHeightRequest = 44,
+            VerticalOptions = LayoutOptions.Center,
+        };
+        scrubber.ValueChanged += OnBookScrubberChanged;
+        scrubber.DragStarted += (_, _) => _bookScrubbing = true;
+        scrubber.DragCompleted += (_, _) =>
+        {
+            _bookScrubbing = false;
+            GoToBookSpread((int)Math.Round(scrubber.Value));
+        };
+        var label = new Label { VerticalOptions = LayoutOptions.Center, HorizontalTextAlignment = TextAlignment.End };
+        if (Application.Current?.Resources.TryGetValue("QuietText", out var quiet) == true && quiet is Style quietStyle) label.Style = quietStyle;
+        var row = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 10,
+            Padding = new Thickness(4, 0),
+        };
+        row.Add(scrubber, 0);
+        row.Add(label, 1);
+        var scene = new Grid
+        {
+            IsVisible = shown,
+            RowDefinitions = { new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) },
+            RowSpacing = 8,
+        };
+        scene.Add(view, 0, 0);
+        scene.Add(row, 0, 1);
+        AddSceneView(scene, "BookScene");
+        ((INameScope)this).RegisterName("BookPageView", view);
+        ((INameScope)this).RegisterName("BookScrubber", scrubber);
+        ((INameScope)this).RegisterName("BookScrubberLabel", label);
+        _bookScene = scene;
+        _bookScrubber = scrubber;
+        _bookScrubberLabel = label;
+        _bookView = view;
+        SyncBookScrubber();
+        return view;
+    }
+
+    private static int SpreadCount(PageSpreadNavigationState navigation) => (navigation.PageCount + 1) / 2;
+
+    private void OnBookScrubberChanged(object? sender, ValueChangedEventArgs e)
+    {
+        if (_bookScrubberSync || _bookNavigation is not { } navigation) return;
+        var target = Math.Clamp((int)Math.Round(e.NewValue), 0, SpreadCount(navigation) - 1);
+        if (_bookScrubbing)
+        {
+            ShowBookScrubberValue(target);
+            return;
+        }
+
+        GoToBookSpread(target);
+    }
+
+    // A jump replaces the open spread and its neighbours. A turn in
+    // progress returns first (CancelInteraction completes it uncommitted),
+    // so no completion can land on the new spread.
+    private void GoToBookSpread(int spreadIndex)
+    {
+        if (_bookView is not { } view || _bookNavigation is not { } current) return;
+        var target = Math.Clamp(spreadIndex, 0, SpreadCount(current) - 1);
+        if (!_pageActive || target == current.SpreadIndex)
+        {
+            SyncBookScrubber();
+            return;
+        }
+
+        view.CancelInteraction();
+        var navigation = new PageSpreadNavigationState(current.PageCount);
+        while (navigation.SpreadIndex < target && navigation.TryCommit(PageTurnDirection.Forward))
+        {
+        }
+
+        _bookNavigation = navigation;
+        if (_scene != ShowcaseScene.Book)
+        {
+            SyncBookScrubber();
+            return;
+        }
+
+        StatusLabel.Text = "Moved";
+        UpdateActiveSceneContent();
+    }
+
+    private void SyncBookScrubber()
+    {
+        if (_bookScrubber is not { } scrubber || _bookNavigation is not { } navigation) return;
+        _bookScrubberSync = true;
+        try
+        {
+            if (!_bookScrubbing) scrubber.Value = navigation.SpreadIndex;
+        }
+        finally
+        {
+            _bookScrubberSync = false;
+        }
+
+        ShowBookScrubberValue(navigation.SpreadIndex);
+    }
+
+    // The pages and chapter of a spread, beside the slider and for screen readers.
+    private void ShowBookScrubberValue(int spreadIndex)
+    {
+        if (_bookStyle is not { } style || _bookScrubberLabel is not { } label || _bookScrubber is not { } scrubber) return;
+        var book = style.Book;
+        var left = spreadIndex * 2;
+        var chapter = book.Pages[left].ChapterIndex >= 0 || left + 1 >= book.PageCount
+            ? book.Pages[left].ChapterIndex
+            : book.Pages[left + 1].ChapterIndex;
+        var chapterLabel = chapter >= 0 ? book.Chapters[chapter].Label.TrimEnd('.') : "Title page";
+        label.Text = $"{BookCopy.Pages(left, book.PageCount)} · {chapterLabel}";
+        SemanticProperties.SetDescription(scrubber, $"{BookCopy.ScrubberDescription}. {BookCopy.ScrubberValue(left, book.PageCount, chapterLabel)}");
     }
 
     // Below the performance overlay; the view keeps the name it had in XAML.
@@ -926,6 +1103,7 @@ public partial class MainPage : ContentPage
     {
         ShowcaseScene.Spread => _spreadNavigation,
         ShowcaseScene.Magazine => _magazineNavigation,
+        ShowcaseScene.Book => _bookNavigation,
         _ => null,
     };
 
@@ -933,6 +1111,7 @@ public partial class MainPage : ContentPage
     {
         ShowcaseScene.Spread => _spreadView,
         ShowcaseScene.Magazine => _magazineView,
+        ShowcaseScene.Book => _bookView,
         _ => null,
     };
 
@@ -973,6 +1152,7 @@ public partial class MainPage : ContentPage
         ShowcaseScene.Calendar => _calendarView is { } calendar
             && (ReferenceEquals(sender, calendar.Controller) || ReferenceEquals(sender, calendar)),
         ShowcaseScene.Magazine => _magazineView is not null && ReferenceEquals(sender, _magazineView),
+        ShowcaseScene.Book => _bookView is not null && ReferenceEquals(sender, _bookView),
         _ => false,
     };
 
@@ -1007,6 +1187,7 @@ public partial class MainPage : ContentPage
         if (_peelView is not null) _peelView.PageChangeThreshold = threshold;
         if (_calendarView is not null) _calendarView.PageChangeThreshold = threshold;
         if (_magazineView is not null) _magazineView.PageChangeThreshold = threshold;
+        if (_bookView is not null) _bookView.PageChangeThreshold = threshold;
     }
 
     private void OnFlickToggled(object? sender, ToggledEventArgs e)
@@ -1018,6 +1199,7 @@ public partial class MainPage : ContentPage
         if (_peelView is not null) _peelView.FlickEnabled = e.Value;
         if (_calendarView is not null) _calendarView.FlickEnabled = e.Value;
         if (_magazineView is not null) _magazineView.FlickEnabled = e.Value;
+        if (_bookView is not null) _bookView.FlickEnabled = e.Value;
     }
 
     private void OnRatioChanged(object? sender, EventArgs e)
@@ -1043,6 +1225,7 @@ public partial class MainPage : ContentPage
         if (_peelView is not null) _peelView.ReduceMotion = e.Value;
         if (_calendarView is not null) _calendarView.ReduceMotion = e.Value;
         if (_magazineView is not null) _magazineView.ReduceMotion = e.Value;
+        if (_bookView is not null) _bookView.ReduceMotion = e.Value;
     }
 
     private void OnHapticsToggled(object? sender, ToggledEventArgs e)
@@ -1281,6 +1464,9 @@ public partial class MainPage : ContentPage
             case ShowcaseScene.Magazine:
                 UpdateMagazineScene();
                 break;
+            case ShowcaseScene.Book:
+                UpdateBookScene();
+                break;
         }
 
         UpdateCounter();
@@ -1380,6 +1566,29 @@ public partial class MainPage : ContentPage
         SemanticProperties.SetDescription(spread, MagazineCopy.Description(_magazineNavigation.SpreadIndex));
     }
 
+    // The six pages around the open spread. Under an odd final page the
+    // sheet turns onto a blank page (BookPageView past the last page).
+    private void UpdateBookScene()
+    {
+        var spread = EnsureBookView();
+        var navigation = _bookNavigation!;
+        var left = navigation.LeftPageIndex;
+        if (_bookContentIndex != left)
+        {
+            _bookContentIndex = left;
+            var style = _bookStyle!;
+            View Page(int pageIndex) => new BookPageView(style, pageIndex);
+            spread.LeftContent = Page(left);
+            spread.RightContent = navigation.RightPageIndex is { } right ? Page(right) : null;
+            spread.PreviousLeftContent = navigation.CanTurnBackward ? Page(left - 2) : null;
+            spread.PreviousRightContent = navigation.CanTurnBackward ? Page(left - 1) : null;
+            spread.NextLeftContent = navigation.CanTurnForward ? Page(left + 2) : null;
+            spread.NextRightContent = navigation.CanTurnForward ? Page(left + 3) : null;
+        }
+
+        SyncBookScrubber();
+    }
+
     private void UpdateContentScene()
     {
         // Before its first open the scene has no view; opening it applies the kind.
@@ -1440,6 +1649,7 @@ public partial class MainPage : ContentPage
         SetSceneButtonStyle(PeelSceneButton, MobilePeelSceneButton, ShowcaseScene.Peel, normalScene, selectedScene);
         SetSceneButtonStyle(CalendarSceneButton, MobileCalendarSceneButton, ShowcaseScene.Calendar, normalScene, selectedScene);
         SetSceneButtonStyle(MagazineSceneButton, MobileMagazineSceneButton, ShowcaseScene.Magazine, normalScene, selectedScene);
+        SetSceneButtonStyle(BookSceneButton, MobileBookSceneButton, ShowcaseScene.Book, normalScene, selectedScene);
 
         var segment = (Style)Application.Current.Resources["SegmentButton"];
         var selected = (Style)Application.Current.Resources["CobaltButton"];
@@ -1470,6 +1680,7 @@ public partial class MainPage : ContentPage
         _peelView?.CancelInteraction();
         _calendarView?.CancelInteraction();
         _magazineView?.CancelInteraction();
+        _bookView?.CancelInteraction();
     }
 
     private void ClearAllContent()
@@ -1524,6 +1735,15 @@ public partial class MainPage : ContentPage
             magazine.NextRightContent = null;
             magazine.PreviousRightContent = null;
             magazine.NextLeftContent = null;
+        }
+        if (_bookView is { } book)
+        {
+            book.LeftContent = null;
+            book.RightContent = null;
+            book.PreviousLeftContent = null;
+            book.NextRightContent = null;
+            book.PreviousRightContent = null;
+            book.NextLeftContent = null;
         }
     }
 

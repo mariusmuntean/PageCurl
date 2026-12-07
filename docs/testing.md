@@ -373,6 +373,27 @@ the other half, so every page is full-bleed and each picture continues across
 the fold. The drag must draw on the GPU and show the second spread
 (`03–04 / 08`); Next must walk to the last spread and Previous back.
 
+The `book-reader` suite (plan item D7, about 4 s here) first checks the
+pagination of the bundled excerpt without drawing: every word of the source
+must appear in order, no line may be wider than the 20-em measure (widths come
+from a fixed table, so every platform gets the same pages), no page may hold
+more than 20 lines, each chapter must open a page, and the page count must be
+odd. It then opens the Book scene in a fresh demo with the first-open, budget,
+GPU-surface and rail checks, and wraps the spread's snapshotter (keeping the
+library's capture size) to count every page snapshot. The open pages must be
+native accessibility elements labelled with their text; the snapshots a drag
+turns must differ from the page the style draws at their size by at most 6
+(mean channel difference over every second pixel) and by at least twice as
+much from another page. The page slider must preview while dragged and move
+on release or adjustment, also during an animated turn (which returns first);
+the last spread must be the odd final page alone, reached over a blank page,
+with Next disabled. Snapshot windowing is checked by count, not process
+memory: across the book, at each quiet point (after the spread's refresh
+chain drains) the spread must hold exactly one live snapshot per occupied
+slot (at most six), every other captured snapshot must be disposed, the page
+views must match the occupied slots, and the turn renderer may hold at most
+four GPU copies.
+
 Frame clock probes (plan item R2) settle a turn on the GL view with the
 display link, the dispatcher timer and the gated 120 Hz setting. Each must
 create no clock while idle, use a `CADisplayLink` asking for at most 60 (or

@@ -13,6 +13,8 @@ internal enum ShowcaseScene
     Calendar,
     // Full-bleed pictures that run across both pages of a spread (plan item D6); created on first open.
     Magazine,
+    // Two chapters of a public-domain novel set into pages, with a page slider (plan item D7); created on first open.
+    Book,
 }
 
 internal enum ShowcaseContentKind

@@ -46,8 +46,9 @@ for package installation and a working example.
 
 The sample includes Single, Spread, Content, Benchmark, Peel (a sticky note
 pinned at one corner that peels to reveal an answer), Calendar (month pages
-bound at the top that flip upward) and Magazine (full-bleed pictures that run
-across both pages of a spread) scenes, page-back
+bound at the top that flip upward), Magazine (full-bleed pictures that run
+across both pages of a spread) and Book (two public-domain chapters set into
+29 pages, with a page slider and an odd final page) scenes, page-back
 choices, a live counter, local video, anchor choices, reduced motion and
 page-turn commands.
 

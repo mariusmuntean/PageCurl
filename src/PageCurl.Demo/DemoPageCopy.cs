@@ -68,3 +68,22 @@ internal static class MagazineCopy
         ? $"Magazine spread {spreadIndex + 1} of {Stories.Count}: {Stories[spreadIndex].Headline}. One picture runs across both pages. Drag the right page's outer edge, or use Next, to see {Stories[spreadIndex + 1].Headline}."
         : $"Magazine spread {spreadIndex + 1} of {Stories.Count}: {Stories[spreadIndex].Headline}, the last spread. One picture runs across both pages. Use Previous to go back.";
 }
+
+// The Book scene (plan item D7): two chapters of a public-domain novel set
+// into pages (BookPagination); see THIRD-PARTY-NOTICES.md for the source.
+internal static class BookCopy
+{
+    public const string Title = "Alice’s Adventures in Wonderland";
+    public const string Author = "Lewis Carroll";
+    public const string Edition = "Chapters I and II";
+    public const string Published = "First published 1865. Public domain.";
+    public const string ScrubberDescription = "Go to page";
+
+    // The page range a spread shows, as in the page counter.
+    public static string Pages(int leftPageIndex, int pageCount) => leftPageIndex + 1 < pageCount
+        ? $"{leftPageIndex + 1}–{leftPageIndex + 2}"
+        : $"{leftPageIndex + 1}";
+
+    public static string ScrubberValue(int leftPageIndex, int pageCount, string chapterLabel) =>
+        $"Pages {Pages(leftPageIndex, pageCount)} of {pageCount}, {chapterLabel}";
+}
