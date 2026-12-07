@@ -752,6 +752,8 @@ public partial class MainPage : ContentPage
             if (_scene == ShowcaseScene.Book && e.PropertyName is nameof(PageSpreadView.CanTurnForward) or nameof(PageSpreadView.CanTurnBackward))
                 UpdateNavigationButtons();
         };
+        // Sized before the spread lays out its pages, so they are laid out at the whole-pixel size.
+        view.SizeChanged += (_, _) => FitBookPagesToPixels(view);
 
         // The slider picks a spread; while it is dragged it only previews
         // the pages, and the book moves when it is let go. Keyboard and
@@ -798,6 +800,28 @@ public partial class MainPage : ContentPage
         _bookView = view;
         SyncBookScrubber();
         return view;
+    }
+
+    // Book pages are a whole number of pixels where the display scale allows
+    // it (BookPageStyle.WholePixelPageHeight): the spread's padding trims its
+    // height to that page height, and the page width follows from the aspect.
+    private static void FitBookPagesToPixels(PageSpreadView view)
+    {
+        if (view.Width <= 0 || view.Height <= 0) return;
+        var padding = BookPageStyle.WholePixelPageHeight(view.Width, view.Height, DisplayScale(view)) is { } pageHeight
+            ? new Thickness(0, (view.Height - pageHeight) / 2)
+            : new Thickness(0);
+        if (view.Padding != padding) view.Padding = padding;
+    }
+
+    // Pixels per point where the view is shown.
+    private static double DisplayScale(View view)
+    {
+#if IOS || MACCATALYST
+        if (view.Handler?.PlatformView is UIKit.UIView native && native.TraitCollection.DisplayScale > 0)
+            return native.TraitCollection.DisplayScale;
+#endif
+        return view.Window?.DisplayDensity is float density && density > 0 ? density : 1;
     }
 
     private static int SpreadCount(PageSpreadNavigationState navigation) => (navigation.PageCount + 1) / 2;

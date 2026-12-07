@@ -54,6 +54,23 @@ internal sealed class BookPageStyle
     // The widest line of the book at a 1-pixel type size: the text block's width in ems.
     public float MeasureWidthEm { get; }
 
+    // The page height, in points, for a book fitted into a viewport of this
+    // size, or null where it keeps the plain fit. SkiaSharp draws a page at a
+    // whole number of pixels and stretches that over the view, so a page of
+    // 707.2 points (1414.4 pixels at 2x) shows its text resampled by a fraction
+    // of a pixel, on screen and in the snapshots the turn shows. A height of a
+    // whole multiple of 25 pixels makes the 0.68 (17/25) width whole pixels
+    // too. Only at 1x and 2x, where such sizes are exact in binary floating
+    // point; one point of width stays spare, so the fit is set by the height.
+    public static double? WholePixelPageHeight(double viewportWidth, double viewportHeight, double displayScale)
+    {
+        if (displayScale is not (1 or 2)) return null;
+        var fit = Math.Min(viewportHeight, (viewportWidth - 1) / (2 * (double)PageAspectRatio));
+        var step = 25 / displayScale;
+        var height = Math.Floor(fit / step) * step;
+        return height > 0 ? height : null;
+    }
+
     // The body type size that fits the text block on a page of this size.
     public float FontSize(float width, float height) => Math.Max(0, Math.Min(
         width / (MeasureWidthEm + 2 * SideMargin),

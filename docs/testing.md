@@ -380,7 +380,13 @@ from a fixed table, so every platform gets the same pages), no page may hold
 more than 20 lines, each chapter must open a page, and the page count must be
 odd. It then opens the Book scene in a fresh demo with the first-open, budget,
 GPU-surface and rail checks, and wraps the spread's snapshotter (keeping the
-library's capture size) to count every page snapshot. The open pages must be
+library's capture size) to count every page snapshot. At 1x and 2x the pages
+must be whole pixels, their height a multiple of 25 pixels, drawn 1:1 on a
+canvas of that size: checked on the open spread and, through the spread's own
+fit, for viewports at both scales. SkiaSharp draws a page at a whole number of
+pixels and stretches that over the view, so a page of fractional pixel size
+would show its text resampled; at 1x, as on the hosted runner's display, that
+alone lifts a page of text past the snapshot limit below. The open pages must be
 native accessibility elements labelled with their text; the snapshots a drag
 turns must differ from the page the style draws at their size by at most 6
 (mean channel difference over every second pixel) and by at least twice as

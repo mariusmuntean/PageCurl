@@ -36,6 +36,7 @@ internal static class BookReaderTests
         try
         {
             var snapshots = await Book_is_created_on_first_open(page, results);
+            await Pages_are_whole_pixels(page, results);
             await Pages_show_their_text(page, results);
             await Slider_and_odd_final_page(page, results);
             await Snapshots_stay_bounded_over_the_whole_book(page, snapshots, results);
@@ -140,6 +141,47 @@ internal static class BookReaderTests
         results.Add(FormattableString.Invariant(
             $"PASS D7 Book is created on first open (handler {handler:F1} ms, dispatch {dispatch:F1} ms) on pages 1-2 of {count}, with a page slider under the spread"));
         return snapshots;
+    }
+
+    // SkiaSharp draws a page at a whole number of pixels and stretches that
+    // over the view, so a page of fractional pixel size shows its text
+    // resampled, on screen and in the turn's snapshots (at 1x, as on the
+    // hosted runner's display, enough to blur a page of text well past the
+    // snapshot check's limit). At 1x and 2x the Book's pages are whole pixels,
+    // their height a multiple of 25 pixels: checked here through the spread's
+    // own fit for viewports at both scales, and on the open spread.
+    private static async Task Pages_are_whole_pixels(MainPage page, List<string> results)
+    {
+        static bool Whole(double pixels) => pixels == Math.Floor(pixels);
+        var viewports = new[] { (1728.0, 1000.0), (1152.0, 803.5), (1414.4, 1040.0), (1394.6, 1100.3), (600.3, 455.25), (374.0, 520.0), (343.7, 262.2) };
+        foreach (var scale in new[] { 1.0, 2.0 })
+        {
+            foreach (var (width, height) in viewports)
+            {
+                var pageHeight = BookPageStyle.WholePixelPageHeight(width, height, scale);
+                Require(pageHeight is not null, $"No whole-pixel page height for {width}x{height} at {scale}x.");
+                // As the demo pads the spread and the spread fits its pages.
+                var padding = (height - pageHeight!.Value) / 2;
+                var spread = PageAspectLayout.Fit(new System.Numerics.Vector2((float)width, (float)(height - 2 * padding)), BookPageStyle.PageAspectRatio * 2, System.Numerics.Vector2.Zero, 1.5f);
+                var fit = Math.Min(height, width / (2 * (double)BookPageStyle.PageAspectRatio));
+                Require(Whole(spread.Size.X / 2 * scale) && Whole(spread.Size.Y * scale) && spread.Size.Y * scale % 25 == 0
+                        && spread.Size.Y <= fit && spread.Size.Y > fit - 25 / scale - 1,
+                    FormattableString.Invariant($"At {scale}x a {width}x{height} viewport gets {spread.Size.X / 2}x{spread.Size.Y}-point pages, not whole pixels within one step of {fit:F2}."));
+            }
+        }
+
+        Require(BookPageStyle.WholePixelPageHeight(1728, 1000, 3) is null, "At 3x the page should keep the plain fit.");
+        var book = page.FindByName<PageSpreadView>("BookPageView");
+        await book.RefreshSnapshotAsync();
+        var display = (double)((UIKit.UIView)book.Handler!.PlatformView!).TraitCollection.DisplayScale;
+        var views = new[] { book.LeftContent, book.RightContent, book.NextLeftContent, book.NextRightContent }.OfType<BookPageView>().ToList();
+        Require(views.Count == 4 && (display is not (1 or 2) || views.All(view =>
+                Whole(view.Width * display) && Whole(view.Height * display) && view.Height * display % 25 == 0
+                && view.CanvasSize == new SKSize((float)(view.Width * display), (float)(view.Height * display)))),
+            FormattableString.Invariant($"At {display}x the open pages are {string.Join(", ", views.Select(view => $"{view.Width}x{view.Height} (canvas {view.CanvasSize.Width}x{view.CanvasSize.Height})"))}, not whole pixels drawn 1:1."));
+        var shown = views[0];
+        results.Add(FormattableString.Invariant(
+            $"PASS D7 the pages are whole pixels ({shown.Width}x{shown.Height} points drawn on a {shown.CanvasSize.Width}x{shown.CanvasSize.Height} canvas at {display}x here; {viewports.Length} viewports at 1x and 2x through the spread's fit), so a page's text is not stretched over its view or its snapshot"));
     }
 
     // The pages are accessible as text, and the snapshots the library turns
