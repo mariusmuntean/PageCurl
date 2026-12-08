@@ -568,6 +568,40 @@ Remaining timing failures on CI should be read
 against `runner-load.log`. Microsoft also recommends
 [Release builds for profiling](https://learn.microsoft.com/en-us/dotnet/maui/fundamentals/profiling?view=net-maui-10.0).
 
+### Hosted timing policy
+
+Response budgets are the same everywhere: queue and handler below 150 ms,
+next dispatch and first paint below 250 ms, and for a scene's first open
+handler below 150 ms and next dispatch below 250 ms. Only how a run's samples
+are judged differs (`tests/PageCurl.Apple.Tests/TimingBudget.cs`):
+
+- **Locally and on manual dispatch** (`PAGECURL_FIXTURE_HOSTED_TIMING`
+  unset): every single sample must stay within budget, as before.
+- **Hosted pull-request CI** (`PAGECURL_FIXTURE_HOSTED_TIMING=median`, set by
+  the mobile job of `verify.yml` for `pull_request` events): each repeated
+  check is judged by the median of its samples in that run against the same
+  budgets. The queued Spread->Single switch (six delays), each queued
+  Single->destination switch (six delays per destination), the queued switch
+  during a spread capture and the live-refresh burst are repeated checks;
+  the last two take one sample locally and five on hosted CI. Every
+  over-budget sample is still logged as
+  `WARN <check> <sample> over budget (hosted, judged by median): ...`, and each
+  check logs its medians as `TIMING_MEDIAN`.
+- **First opens** (Spread, Content, Calendar, Peel, Magazine, Book) take one
+  sample per run and cannot be repeated meaningfully: the first open in a
+  process pays one-time type loading, static initialization and caches that a
+  later open on a fresh demo page does not, so extra samples would measure a
+  warmer path. On hosted CI an over-budget first open is therefore logged as
+  `WARN <check> over budget (hosted, single sample, warning only): ...` and
+  does not fail the job; locally and on dispatch it still fails.
+
+The fixture logs the active mode as `TIMING_JUDGING` and runs a deterministic
+`timing-policy` suite first (strict judging fails on one outlier; a median
+within budget passes; a median over budget fails). The demo regression's
+immediate-switch check is not covered and stays strict everywhere. The
+evidence for this policy is in the
+[rapid scene switching record](validation/scene-switch-performance-2026-10-06/README.md#follow-up-hosted-timing-failures-at-f0c60fc-2026-12-08).
+
 ## Performance benchmarks
 
 `tests/PageCurl.Benchmarks` is a Stopwatch harness (no extra package

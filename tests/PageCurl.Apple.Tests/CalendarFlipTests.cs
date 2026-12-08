@@ -60,7 +60,7 @@ internal static class CalendarFlipTests
         do await Task.Yield();
         while (watch.Elapsed.TotalMilliseconds < handler + 1);
         var dispatch = watch.Elapsed.TotalMilliseconds;
-        Require(handler < 150 && dispatch < 250,
+        Require(TimingBudget.Once(TimingBudget.Judging, "First open of Calendar", results, TimingBudget.FirstOpenLimits, handler, dispatch),
             $"First open of Calendar exceeded the scene-switch budget: handler={handler:F1} dispatch={dispatch:F1}.");
 
         var calendar = page.FindByName<PageTurnView>("CalendarPageView");

@@ -166,6 +166,12 @@ them strict locally and on dispatch), retry only the timing suites once on a
 hosted failure, or judge hosted timing by the per-run median against the budget
 while keeping single-sample checks locally.
 
+Decision (maintainer, 2026-12-08): judge hosted pull-request runs by the
+per-run median against the unchanged budgets, keep every sample strict
+locally and on manual dispatch, log every over-budget sample, and log a
+first open's over-budget sample as a hosted-only warning. See the
+[hosted timing policy](../../testing.md#hosted-timing-policy).
+
 ## Completed validation
 
 Environment: .NET SDK 10.0.401, workload set 10.0.401.1, MAUI 10.0.110,

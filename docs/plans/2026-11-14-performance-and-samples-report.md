@@ -109,7 +109,10 @@ run are listed in the [validation record](../validation/release-0.2.0-2026-12/RE
 - **Scene-switch timing checks on hosted CI.** "Queued … switch exceeded its
   response budget" failed 4 times on shared runners (load up to 45 on 3
   vCPUs) and passed on each single rerun. Book's first open measured 218 ms of
-  a 250 ms budget on CI (112–119 ms locally).
+  a 250 ms budget on CI (112–119 ms locally). Since 2026-12-08, hosted
+  pull-request runs judge each repeated check by its per-run median against
+  the same budgets and log first-open overruns as warnings; local and
+  dispatched runs stay strict ([hosted timing policy](../testing.md#hosted-timing-policy)).
 - **Android**: R1 disposes texture copies on the UI thread while the GL thread
   renders; only exercised in builds.
 - **Cone wedges** are 9% slower than grid on CPU raster at full resolution
@@ -128,6 +131,8 @@ run are listed in the [validation record](../validation/release-0.2.0-2026-12/RE
 
 - G4, R2, R6 and R7 keep their shipped defaults (2026-12-08), on the
   device evidence above; each stays an opt-in.
+- Hosted pull-request CI judges repeated scene-switch timing checks by their
+  per-run median, with unchanged budgets (2026-12-08).
 
 - Four placeholder assertions that the public `BuildAdaptive` throws were
   replaced (8b23d40).
@@ -143,5 +148,6 @@ run are listed in the [validation record](../validation/release-0.2.0-2026-12/RE
 ## Suggested follow-up (not started)
 
 A CI audit after this branch merges: drop the duplicate Core test run in the
-mobile job, cache workloads and packages, and decide whether scene-switch
-timing budgets should fail hosted CI or only device runs.
+mobile job, and cache workloads and packages. (Whether scene-switch timing
+budgets fail hosted CI was decided on 2026-12-08: see the hosted timing
+policy above.)

@@ -57,7 +57,7 @@ internal static class SceneTrimTests
             do await Task.Yield();
             while (watch.Elapsed.TotalMilliseconds < handler + 1);
             var dispatch = watch.Elapsed.TotalMilliseconds;
-            Require(handler < 150 && dispatch < 250,
+            Require(TimingBudget.Once(TimingBudget.Judging, $"First open of {scene}", results, TimingBudget.FirstOpenLimits, handler, dispatch),
                 $"First open of {scene} exceeded the scene-switch budget: handler={handler:F1} dispatch={dispatch:F1}.");
             var view = page.FindByName<View>(scene + "PageView");
             Require(view is not null && view.IsVisible && ReferenceEquals(view.Parent, stage),

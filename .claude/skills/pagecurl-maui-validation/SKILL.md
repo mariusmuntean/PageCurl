@@ -73,6 +73,11 @@ Verify runs on pull requests to `master` and on manual dispatch
 (`gh workflow run verify.yml --ref <branch>`). Pushes to branches no longer run
 it, so a pushed branch has no hosted evidence until a pull request or dispatch
 runs Verify for it.
+On pull requests the mobile job sets `PAGECURL_FIXTURE_HOSTED_TIMING=median`:
+repeated native timing checks are judged by their per-run median (budgets
+unchanged) and first-open overruns are warnings; local and dispatched runs
+stay strict. A hosted `WARN ... over budget` line is not a failure; a
+`FAIL ... judged by median` line is. Policy: `docs/testing.md`.
 
 ## Report
 

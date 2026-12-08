@@ -42,6 +42,12 @@ jobs:
 
   mobile:
     runs-on: xcode-27
+    env:
+      # Hosted pull-request runs judge each repeated native timing check by the
+      # median of its samples against the same budgets and log every
+      # over-budget sample; manual dispatch and local runs stay strict
+      # (every sample within budget). See docs/testing.md.
+      PAGECURL_FIXTURE_HOSTED_TIMING: ${{ github.event_name == 'pull_request' && 'median' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6

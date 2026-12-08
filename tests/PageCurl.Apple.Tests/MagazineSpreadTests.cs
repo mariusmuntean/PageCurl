@@ -59,7 +59,7 @@ internal static class MagazineSpreadTests
         do await Task.Yield();
         while (watch.Elapsed.TotalMilliseconds < handler + 1);
         var dispatch = watch.Elapsed.TotalMilliseconds;
-        Require(handler < 150 && dispatch < 250,
+        Require(TimingBudget.Once(TimingBudget.Judging, "First open of Magazine", results, TimingBudget.FirstOpenLimits, handler, dispatch),
             $"First open of Magazine exceeded the scene-switch budget: handler={handler:F1} dispatch={dispatch:F1}.");
 
         var magazine = page.FindByName<PageSpreadView>("MagazinePageView");

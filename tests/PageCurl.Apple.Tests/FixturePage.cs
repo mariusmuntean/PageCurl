@@ -88,6 +88,9 @@ public sealed class FixturePage : ContentPage
         {
             var window = Window!;
             _results.Add($"SUITE_TIME snapshots elapsed_ms={fixtureTime.ElapsedMilliseconds}");
+            // Hosted pull-request CI judges repeated timing checks by their median (docs/testing.md).
+            _results.Add($"TIMING_JUDGING {TimingBudget.Judging} ({TimingBudget.Variable}={Environment.GetEnvironmentVariable(TimingBudget.Variable)})");
+            await Suite("timing-policy", () => { TimingBudgetTests.Run(_results); return Task.CompletedTask; });
             await Suite("mesh", () => { NativeMeshTests.Run(_results); return Task.CompletedTask; });
             await Suite("resize", () => DemoResizeTests.RunAsync(window, _results));
             await Suite("window-lifecycle", () => DemoWindowLifecycleTests.RunAsync(window, _results));

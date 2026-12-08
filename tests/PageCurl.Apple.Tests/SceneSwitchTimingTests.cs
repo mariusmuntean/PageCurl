@@ -13,6 +13,13 @@ namespace PageCurl.Apple.Tests;
 
 internal static class SceneSwitchTimingTests
 {
+    // Response budgets (ms). Locally every sample must be below them; hosted
+    // pull-request CI judges each repeated check by its median (TimingBudget).
+    private static readonly TimingLimit QueueLimit = new("queue", 150);
+    private static readonly TimingLimit HandlerLimit = new("handler", 150);
+    private static readonly TimingLimit DispatchLimit = new("dispatch", 250);
+    private static readonly TimingLimit PaintLimit = new("paint", 250);
+
     public static async Task RunAsync(Window window, List<string> results)
     {
         var page = new MainPage();
@@ -30,6 +37,8 @@ internal static class SceneSwitchTimingTests
         window.Page = page;
         await WaitUntilAsync(() => page.FindByName<PageTurnView>("SinglePageView").LastContentViewport.IsValid);
 
+        var queuedSpread = new TimingCheck("Queued Spread->Single switch", TimingBudget.Judging,
+            QueueLimit, HandlerLimit, DispatchLimit, PaintLimit);
         foreach (var delay in new[] { 0, 8, 16, 24, 40, 80 })
         {
             Click(page, "SpreadSceneButton");
@@ -49,7 +58,7 @@ internal static class SceneSwitchTimingTests
             results.Add(measurement.HandlerCaptures == 0
                 ? $"PASS pending spread cancellation avoids outgoing native capture ({delay})"
                 : $"FAIL pending spread cancellation rasterized outgoing content ({delay})");
-            Require(measurement.Queue < 150 && measurement.Handler < 150 && measurement.Dispatch < 250 && measurement.Paint < 250,
+            Require(queuedSpread.Add($"delay {delay}", results, measurement.Queue, measurement.Handler, measurement.Dispatch, measurement.Paint),
                 $"Queued spread switch exceeded its response budget ({delay}).");
             Require(spread.Overlay.Controller.Snapshot.State == PageTurnState.Idle, "Queued switch did not cancel the spread.");
             await Task.Delay(30);
@@ -57,37 +66,53 @@ internal static class SceneSwitchTimingTests
                 ? $"PASS hidden spread discards pending automatic capture ({delay})"
                 : $"FAIL hidden spread performed obsolete automatic capture ({delay})");
         }
+        Require(queuedSpread.Finish(results), queuedSpread.MedianFailure);
 
         await Queued_switch_after_rendered_drag(page, captures, results);
         await Queued_switch_during_spread_capture(page, captures, results);
 
         Click(page, "ContentSceneButton");
         Click(page, "InteractiveContentButton");
-        await WaitUntilAsync(() => content.FrontContent?.Handler is not null && content.FrontContent.Width > 0);
-        await content.RefreshSnapshotAsync();
-        await Task.Delay(80);
-        var live = (ContentView)content.FrontContent!;
-        var add = ((Grid)live.Content).Children.OfType<Button>().Single();
-        var label = (Label)((Grid)live.Content).Children[2];
-        var before = int.Parse(label.Text);
-        var countBefore = captures.Count;
-        var captureStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        captures.NextCaptureStarted = () => captureStarted.TrySetResult();
-        // Queue from a worker as soon as rasterization begins. Starting a
-        // stopwatch after a UI-context await would hide this queued interval.
-        var queued = QueueClickAsync(page, captures, "SingleSceneButton", 0, captureStarted.Task);
-        for (var click = 0; click < 5; click++) ((IButtonController)add).SendClicked();
-        var burst = await queued;
-        results.Add($"QUEUED_LIVE_SWITCH clicks=5 queue_ms={burst.Queue:F1} handler_ms={burst.Handler:F1} next_dispatch_ms={burst.Dispatch:F1} first_paint_ms={burst.Paint:F1} source_captures={captures.Count - countBefore} gcs_all_full={burst.Collections}");
-        Require(captures.LastStarted <= burst.Requested && burst.Requested < captures.LastFinished,
-            "The live switch request did not overlap native rasterization.");
-        Require(int.Parse(label.Text) == before + 5, "Coalescing dropped a live counter input.");
-        results.Add(captures.Count - countBefore == 1
-            ? "PASS live counter burst captures the latest content once"
-            : $"FAIL live counter burst performed {captures.Count - countBefore} native captures");
-        results.Add(burst.Queue < 150 && burst.Handler < 150 && burst.Dispatch < 250 && burst.Paint < 250
-            ? "PASS queued scene input stays responsive during live refresh"
-            : $"FAIL queued scene input exceeded its live refresh response budget: queue={burst.Queue:F1} handler={burst.Handler:F1} dispatch={burst.Dispatch:F1} paint={burst.Paint:F1}");
+        // One burst locally; on hosted CI more bursts, judged by their median.
+        var liveRefresh = new TimingCheck("Queued live refresh switch", TimingBudget.Judging,
+            QueueLimit, HandlerLimit, DispatchLimit, PaintLimit);
+        var bursts = TimingBudget.Samples(TimingBudget.Judging);
+        ContentView live = null!;
+        for (var sample = 0; sample < bursts; sample++)
+        {
+            if (sample > 0) Click(page, "ContentSceneButton");
+            await WaitUntilAsync(() => content.FrontContent?.Handler is not null && content.FrontContent.Width > 0);
+            await content.RefreshSnapshotAsync();
+            await Task.Delay(80);
+            live = (ContentView)content.FrontContent!;
+            var add = ((Grid)live.Content).Children.OfType<Button>().Single();
+            var label = (Label)((Grid)live.Content).Children[2];
+            var before = int.Parse(label.Text);
+            var countBefore = captures.Count;
+            var captureStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            captures.NextCaptureStarted = () => captureStarted.TrySetResult();
+            // Queue from a worker as soon as rasterization begins. Starting a
+            // stopwatch after a UI-context await would hide this queued interval.
+            var queued = QueueClickAsync(page, captures, "SingleSceneButton", 0, captureStarted.Task);
+            for (var click = 0; click < 5; click++) ((IButtonController)add).SendClicked();
+            var burst = await queued;
+            results.Add($"QUEUED_LIVE_SWITCH clicks=5 queue_ms={burst.Queue:F1} handler_ms={burst.Handler:F1} next_dispatch_ms={burst.Dispatch:F1} first_paint_ms={burst.Paint:F1} source_captures={captures.Count - countBefore} gcs_all_full={burst.Collections}");
+            Require(captures.LastStarted <= burst.Requested && burst.Requested < captures.LastFinished,
+                "The live switch request did not overlap native rasterization.");
+            Require(int.Parse(label.Text) == before + 5, "Coalescing dropped a live counter input.");
+            results.Add(captures.Count - countBefore == 1
+                ? "PASS live counter burst captures the latest content once"
+                : $"FAIL live counter burst performed {captures.Count - countBefore} native captures");
+            var within = liveRefresh.Add($"burst {sample + 1}", results, burst.Queue, burst.Handler, burst.Dispatch, burst.Paint);
+            if (TimingBudget.Judging == TimingJudging.Strict)
+                results.Add(within
+                    ? "PASS queued scene input stays responsive during live refresh"
+                    : $"FAIL queued scene input exceeded its live refresh response budget: queue={burst.Queue:F1} handler={burst.Handler:F1} dispatch={burst.Dispatch:F1} paint={burst.Paint:F1}");
+        }
+        if (TimingBudget.Judging != TimingJudging.Strict)
+            results.Add(liveRefresh.Finish(results)
+                ? $"PASS queued scene input stays responsive during live refresh (hosted, judged by median of {bursts} bursts)"
+                : "FAIL " + liveRefresh.MedianFailure);
 
         // Copy the automatic result before re-entry can replace its owned image.
         // Compare against an explicit native capture of the latest live content.
@@ -154,6 +179,8 @@ internal static class SceneSwitchTimingTests
     private static async Task Queued_switch_after_rendered_drag(MainPage page, ObservedSnapshotter captures, List<string> results)
     {
         var single = page.FindByName<PageTurnView>("SinglePageView");
+        var checks = new[] { "Spread", "Content", SinglePageBack }.ToDictionary(destination => destination,
+            destination => new TimingCheck($"Queued Single->{destination} switch", TimingBudget.Judging, QueueLimit, HandlerLimit, DispatchLimit));
         foreach (var delay in new[] { 0, 8, 16, 24, 40, 80 })
         // D1 folded the Backside scene into Single: its slot is a switch from a
         // Single drag with the Page back (the Backside scene's mode) to Single.
@@ -184,33 +211,41 @@ internal static class SceneSwitchTimingTests
             SendTouch(single, SKTouchAction.Released, pulled);
             var measurement = await QueueClickAsync(page, captures, (destination == SinglePageBack ? "Single" : destination) + "SceneButton", delay);
             Require(single.Controller.Snapshot.State == PageTurnState.Idle, "A queued scene switch left the outgoing drag settling.");
-            Require(measurement.Queue < 150 && measurement.Handler < 150 && measurement.Dispatch < 250,
+            Require(checks[destination].Add($"delay {delay}", results, measurement.Queue, measurement.Handler, measurement.Dispatch),
                 $"Queued Single->{destination} switch exceeded its response budget ({delay}).");
             await WaitUntilAsync(() => page.FindByName<Button>("NextButton").IsEnabled
                 && (destination != "Content" || SnapshotReady(page.FindByName<PageCurlView>("ContentPageView"))));
             var ready = Milliseconds(measurement.Requested, Stopwatch.GetTimestamp());
             results.Add($"QUEUED_DRAG_SWITCH Single->{destination} delay_ms={delay} release_to_request_ms={Milliseconds(released, measurement.Requested):F1} queue_ms={measurement.Queue:F1} handler_ms={measurement.Handler:F1} next_dispatch_ms={measurement.Dispatch:F1} navigation_ready_ms={ready:F1} gcs_all_full={measurement.Collections}");
         }
+        foreach (var check in checks.Values) Require(check.Finish(results), check.MedianFailure);
         Click(page, "MirrorBackButton");
         results.Add("PASS queued scene switches stay responsive after rendered Single drags");
     }
 
     private static async Task Queued_switch_during_spread_capture(MainPage page, ObservedSnapshotter captures, List<string> results)
     {
-        Click(page, "SingleSceneButton");
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        captures.NextCaptureStarted = () => started.TrySetResult();
-        var count = captures.Count;
-        var queued = QueueClickAsync(page, captures, "SingleSceneButton", 0, started.Task);
-        Click(page, "SpreadSceneButton");
-        var timing = await queued;
-        var total = captures.Count - count;
-        results.Add($"QUEUED_CAPTURE_SWITCH Spread->Single queue_ms={timing.Queue:F1} handler_ms={timing.Handler:F1} next_dispatch_ms={timing.Dispatch:F1} first_paint_ms={timing.Paint:F1} source_captures={total} gcs_all_full={timing.Collections}");
-        Require(total == 1, "Queued scene input waited behind multiple outgoing spread captures.");
-        Require(captures.LastStarted <= timing.Requested && timing.Requested < captures.LastFinished,
-            "The spread switch request did not overlap native rasterization.");
-        Require(timing.Queue < 150 && timing.Handler < 150 && timing.Dispatch < 250 && timing.Paint < 250,
-            "Queued scene input exceeded its spread capture response budget.");
+        // One switch locally; on hosted CI more switches, judged by their median.
+        var check = new TimingCheck("Queued capture switch", TimingBudget.Judging, QueueLimit, HandlerLimit, DispatchLimit, PaintLimit);
+        var samples = TimingBudget.Samples(TimingBudget.Judging);
+        for (var sample = 0; sample < samples; sample++)
+        {
+            Click(page, "SingleSceneButton");
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            captures.NextCaptureStarted = () => started.TrySetResult();
+            var count = captures.Count;
+            var queued = QueueClickAsync(page, captures, "SingleSceneButton", 0, started.Task);
+            Click(page, "SpreadSceneButton");
+            var timing = await queued;
+            var total = captures.Count - count;
+            results.Add($"QUEUED_CAPTURE_SWITCH Spread->Single queue_ms={timing.Queue:F1} handler_ms={timing.Handler:F1} next_dispatch_ms={timing.Dispatch:F1} first_paint_ms={timing.Paint:F1} source_captures={total} gcs_all_full={timing.Collections}");
+            Require(total == 1, "Queued scene input waited behind multiple outgoing spread captures.");
+            Require(captures.LastStarted <= timing.Requested && timing.Requested < captures.LastFinished,
+                "The spread switch request did not overlap native rasterization.");
+            Require(check.Add($"switch {sample + 1}", results, timing.Queue, timing.Handler, timing.Dispatch, timing.Paint),
+                "Queued scene input exceeded its spread capture response budget.");
+        }
+        Require(check.Finish(results), check.MedianFailure);
         results.Add("PASS queued scene input interrupts spread capture between native slots");
     }
 
