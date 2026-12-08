@@ -14,7 +14,7 @@ shows against each Gate's written criterion; the maintainer decides.
 | iPhone 17 Pro | done except Instruments traces: S6, R6/R5, R7 (Single, Spread, Metal), G4 (edge, corner), R4 CPU drawing, R2 60 and 120 Hz (key and no key), R6 Metal-default first frame, gestures, lifecycle, accessibility labels |
 | Samsung Galaxy S24 | S6, G4 (edge, cone), R2 60 and 120 Hz, R7 (Single, Spread), D1 memory, lifecycle (part), accessibility labels recorded; gestures not verified |
 | Android emulator (R4 fallback only) | not yet run |
-| iPhone 12 | not yet run (default app installed; it was unlocked at 22:51) |
+| iPhone 12 (A14) | S6, G4 (edge, corner), R7 (Single, Spread), gestures, lifecycle (part), accessibility labels recorded (`f0c60fc`) |
 | Mac (M1 Pro, Mac Catalyst) | S6, R6/R5, R7, G4 in Single/Benchmark recorded (`f0c60fc`) |
 | Windows | out of scope (no device) |
 
@@ -538,6 +538,99 @@ the wrong node (the screen-sized container, so drags started outside the
 page). This says nothing about real touches; gesture checks on Android are
 not verified.
 
+## iPhone 12
+
+iPhone 12 (iPhone13,2, A14, 60 Hz), iOS 27.2.1 (24B156). The plan asks for
+an A13 or earlier iPhone for R6 and R7; this one is **one generation newer**
+(A14), the oldest available. Default Release build of `f0c60fc` only (clean
+build, same app as the iPhone 17 Pro's R2 runs); no throwaway variants.
+Same drivers as the iPhone 17 Pro.
+
+**S6 baseline** (UI-test driver, one launch per scene):
+
+| Scene | Run | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B | Vertices |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Single | 1 | 12.6 | 746 | 3.7 | 17.4 | 648 | 25,344 of 26,112 |
+| Single | 2 | 12.6 | 747 | 3.8 | 6.8 | 264 | 25,344 of 26,112 |
+| Single | 3 | 12.6 | 748 | 3.8 | 6.3 | 264 | 25,344 of 26,112 |
+| Spread | 1 | 14.3 | 824 | 2.6 | 10.3 | 648 | 24,576 of 26,112 |
+| Spread | 2 | 14.4 | 833 | 2.6 | 5.6 | 264 | 24,576 of 26,112 |
+| Spread | 3 | 14.3 | 827 | 2.6 | 5.5 | 264 | 24,576 of 26,112 |
+
+Medians: Single 12.6 s, 747 frames, 3.8 / 6.8 ms; Spread 14.3 s, 827
+frames, 2.6 / 5.6 ms. Backend "GL (SKGLView)", grid 64×64 auto, per vertex
+auto in every run.
+
+**G4** (Benchmark; edge turns by launch variable, one launch per run;
+pinned corner by the UI-test driver, Anchor "Bottom right", one launch):
+
+| Turn | Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Edge | 1 | A grid | 12.6 | 752 | 4.1 | 12.5 | 648 |
+| Edge | 2 | B adaptive | 12.6 | 751 | 0.9 | 15.2 | 528 |
+| Edge | 3 | B adaptive | 12.6 | 751 | 0.8 | 15.5 | 528 |
+| Edge | 4 | A grid | 12.6 | 752 | 4.1 | 12.3 | 648 |
+| Edge | 5 | A grid | 12.6 | 752 | 4.1 | 11.9 | 648 |
+| Edge | 6 | B adaptive | 12.6 | 753 | 0.9 | 15.0 | 528 |
+| Corner | 1 | A grid | 12.6 | 745 | 3.8 | 16.3 | 648 |
+| Corner | 2 | B adaptive | 12.6 | 743 | 0.7 | 12.3 | 264 |
+| Corner | 3 | B adaptive | 12.6 | 744 | 0.7 | 13.0 | 264 |
+| Corner | 4 | A grid | 12.6 | 746 | 3.8 | 6.2 | 264 |
+| Corner | 5 | A grid | 12.5 | 742 | 3.7 | 11.6 | 264 |
+| Corner | 6 | B adaptive | 12.5 | 737 | 0.7 | 11.9 | 264 |
+
+Medians: edge grid 752 frames, 4.1 / 12.3 ms; adaptive 751 frames,
+0.9 / 15.2 ms (average −78%, worst **+24%**). Corner grid 745 frames,
+3.8 / 11.6 ms; adaptive 743 frames, 0.7 / 12.3 ms (average −82%, worst
++6%, 2 fewer frames). Every edge run here is a fresh launch, so its worst
+frame includes the first texture uploads; in that setting the adaptive
+mesh's worst frame was higher in all three runs. Against G4's "no worse on
+any device" the **worst frame is worse on this iPhone**; average paint is
+much lower.
+
+**R7** (UI-test driver, "Lighting effects" A = off, B = on; GL):
+
+| Scene | Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Single | 1 | A off | 12.6 | 746 | 3.7 | 18.4 | 648 |
+| Single | 2 | B on | 12.6 | 747 | 3.2 | 6.4 | 264 |
+| Single | 3 | B on | 12.6 | 746 | 3.2 | 6.0 | 264 |
+| Single | 4 | A off | 12.6 | 749 | 3.7 | 7.8 | 264 |
+| Single | 5 | A off | 12.6 | 745 | 3.8 | 6.9 | 264 |
+| Single | 6 | B on | 12.6 | 747 | 3.2 | 6.8 | 264 |
+| Spread | 1 | A off | 14.4 | 825 | 2.6 | 9.3 | 648 |
+| Spread | 2 | B on | 14.4 | 816 | 2.4 | 6.6 | 264 |
+| Spread | 3 | B on | 14.4 | 824 | 2.4 | 6.7 | 264 |
+| Spread | 4 | A off | 14.4 | 823 | 2.6 | 5.5 | 264 |
+| Spread | 5 | A off | 14.4 | 828 | 2.6 | 5.8 | 264 |
+| Spread | 6 | B on | 14.4 | 821 | 2.5 | 7.9 | 264 |
+
+Medians: Single off 746 frames, 3.7 / 7.8 ms; on 747 frames, 3.2 / 6.4 ms:
+**passes**. Spread off 825 frames, 2.6 / 5.8 ms; on 821 frames,
+2.4 / 6.7 ms: average passes, worst **fails** (+16%), frames **fail** (4
+fewer, 0.5%). The first Spread attempt stopped when XCUITest timed out
+"enabling automation mode" after the Single sequence; the rerun above
+completed.
+
+**Scene sweep** (UI-test driver, same steps as on the iPhone 17 Pro):
+
+- Gestures: in Single, Content and Benchmark an edge drag, a bottom-right
+  corner drag and a flick each turned one page, an early release returned,
+  the opposite-edge drag turned back and a pinch did nothing. Calendar: edge
+  lift, flick and backward lift behaved the same; the corner drag did not
+  turn it (the drag runs toward the bound top-left, so this may be the
+  driver's geometry). Peel revealed and restored the note. Spread, Magazine
+  and Book: counter not read by the driver, each ended "Turn complete".
+- Lifecycle and no false fallback (R4 check 2 on the older iPhone): Next
+  then Home, rotation or a scene switch 0.15 s later, in Single, Spread,
+  Content, Benchmark, Peel and Calendar: no crash, each turn completed once,
+  "Backend: GL (SKGLView)" after every step. The driver stopped at the same
+  scene-row step as on the iPhone 17 Pro, so Calendar's scene switch,
+  Magazine, Book and the background-right-after-launch cycles did not run.
+- Accessibility labels: the same names as on the iPhone 17 Pro in all eight
+  scenes (VoiceOver speech needs maintainer review).
+- D1's first open of Spread and Content (no visible stall) was not timed.
+
 ## Mac (Mac Catalyst)
 
 The development Mac: Apple M1 Pro (10 CPUs), macOS 27.2.1 (26B131), built-in
@@ -604,7 +697,7 @@ failure on this Mac is environmental).
 Everything not recorded above, in particular: on the iPhone 17 Pro,
 Instruments traces (dropped frames, idle frames, display link while idle,
 first-frame retry), five unbroken minutes at 120 Hz (Auto-Lock), and the
-lifecycle steps in Magazine and Book; the whole iPhone 12 (default build only: S6, G4, R7, scene sweep); Spread on the Mac;
+lifecycle steps in Magazine and Book; R6 Metal against GL on an older iPhone (trimmed: default build only); Spread on the Mac;
 the emulator R4 fallback check; Android gestures and TalkBack speech. Checks removed for time at the maintainer's
 request: R1 pre-upload comparison (`PreUploadTexturesByDefault` off) and R2
 old-timer comparison (`UseDisplayClockByDefault` off): not run (trimmed for

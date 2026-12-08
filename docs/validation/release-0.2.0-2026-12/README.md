@@ -126,7 +126,10 @@ adaptive (edge and cone), R2 60 Hz and the 120 Hz gate, R7 on OpenGL ES in
 Single and Spread, D1 memory (this branch only), part of the lifecycle checks
 and the accessibility labels. The S24 runs found a crash when a
 `PageTurnView` handler disconnects on Android (see the record); it is fixed
-at `f0c60fc` and re-checked on the phone. Every other check below is open. Devices named by the plan (S6): a recent iPhone, an
+at `f0c60fc` and re-checked on the phone. iPhone 12 (A14, one generation
+newer than the plan's older iPhone): S6, G4, R7, gestures, lifecycle and
+labels. Mac: S6, R6/R5, R7 and G4 in Single and Benchmark. Every other
+check below is open. Devices named by the plan (S6): a recent iPhone, an
 older iPhone (A13 or earlier, for R6 and R7), a mid-range Android phone and a
 Mac. R2 also needs a ProMotion iPhone, a 60 Hz iPhone, a 90 or 120 Hz Android
 phone and a 60 Hz Android phone. Use the Release demo with the performance
