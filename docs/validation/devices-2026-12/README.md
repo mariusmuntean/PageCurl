@@ -11,7 +11,7 @@ shows against each Gate's written criterion; the maintainer decides.
 
 | Device | Status |
 | --- | --- |
-| iPhone 17 Pro | partial: S6, R6 (Single, Spread), R7 (Single) recorded; the rest is open |
+| iPhone 17 Pro | done except Instruments traces: S6, R6/R5, R7 (Single, Spread, Metal), G4 (edge, corner), R4 CPU drawing, R2 60 and 120 Hz (key and no key), R6 Metal-default first frame, gestures, lifecycle, accessibility labels |
 | Samsung Galaxy S24 | S6, G4 (edge, cone), R2 60 and 120 Hz, R7 (Single, Spread), D1 memory, lifecycle (part), accessibility labels recorded; gestures not verified |
 | Android emulator (R4 fallback only) | not yet run |
 | iPhone 12 | not yet run (default app installed; it was unlocked at 22:51) |
@@ -118,8 +118,179 @@ A = off (per vertex), B = on (shader, GPU). GL view.
 Medians: off 12.5 s, 749 frames, 3.6 / 6.2 ms; on 12.5 s, 750 frames,
 3.3 / 5.8 ms. R7 criterion (on's median paint average and worst within 5% of
 off's, at least as many frames): **passes in Single on the iPhone 17 Pro**.
-GPU time is not in the paint timer; frames per run are equal. Spread, Metal
-and the look of the lighting are not yet recorded.
+GPU time is not in the paint timer; frames per run are equal. The look of
+the lighting is not recorded (needs maintainer review).
+
+### Runs of 2026-12-08 (build `f0c60fc`)
+
+Release build of `f0c60fc` (0 warnings). The first `f0c60fc` app was an
+incremental build whose bundle kept a stale `Info.plist` without
+`CADisableMinimumFrameDurationOnPhone` (the bundle's `Info.plist` was last
+written by the first build of 2026-12-07; all throwaway apps of that day
+lacked the key too). R7 Spread, R7 with Metal, G4 and R4 below ran on that
+app; their code is the same and they run at 60 Hz, where the key does not
+matter. The R2 120 Hz runs used a clean rebuild (`bin` and `obj` for
+`net10.0-ios` removed), whose bundle has the key. Launch-variable runs start a
+new process each time, so every run's worst frame and maximum allocation
+include the first texture uploads (higher than the Single runs above).
+
+**R7 Spread (GL, "Lighting effects" switch, A = off, B = on):**
+
+| Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | A off | 14.7 | 826 | 2.6 | 6.3 | 648 |
+| 2 | B on | 14.5 | 823 | 2.4 | 6.6 | 264 |
+| 3 | B on | 14.7 | 834 | 2.4 | 6.6 | 264 |
+| 4 | A off | 14.9 | 840 | 2.6 | 5.5 | 264 |
+| 5 | A off | 14.8 | 836 | 2.6 | 5.6 | 264 |
+| 6 | B on | 14.7 | 831 | 2.4 | 5.0 | 264 |
+
+Medians: off 836 frames, 2.6 / 5.6 ms; on 831 frames, 2.4 / 6.6 ms. Against
+R7's criterion: average passes (−8%), worst **fails** (+18%), frames
+**fail** (5 fewer, 0.6%).
+
+**R7 with Metal** (Benchmark, `PAGECURL_DEMO_GPU_API=Metal`,
+`PAGECURL_DEMO_LIGHTING` A = `Vertex`, B = `Shader`):
+
+| Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | A per vertex | 11.4 | 677 | 4.2 | 13.4 | 648 |
+| 2 | B shader | 11.5 | 670 | 4.0 | 14.1 | 1,328 |
+| 3 | B shader | 11.3 | 671 | 3.9 | 12.1 | 1,328 |
+| 4 | A per vertex | 11.4 | 679 | 4.2 | 13.3 | 648 |
+| 5 | A per vertex | 11.3 | 677 | 4.2 | 15.2 | 648 |
+| 6 | B shader | 11.3 | 679 | 4.0 | 12.3 | 1,328 |
+
+Medians: per vertex 677 frames, 4.2 / 13.4 ms; shader 671 frames,
+4.0 / 12.3 ms. Average and worst pass; frames **fail** (6 fewer, 0.9%). The
+shader runs' maximum allocation is 1,328 B against 648 B. Both GPU views draw
+the lighting (R7 check 3 on iOS).
+
+**G4** (Benchmark, `PAGECURL_DEMO_MESH` A = `Grid`, B = `Adaptive`; edge
+turns):
+
+| Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | A grid | 12.6 | 756 | 3.8 | 11.5 | 648 |
+| 2 | B adaptive | 12.5 | 753 | 0.5 | 12.0 | 528 |
+| 3 | B adaptive | 12.5 | 754 | 0.4 | 11.4 | 528 |
+| 4 | A grid | 12.5 | 753 | 3.8 | 12.1 | 648 |
+| 5 | A grid | 12.5 | 754 | 3.8 | 10.6 | 648 |
+| 6 | B adaptive | 12.6 | 754 | 0.5 | 12.3 | 528 |
+
+Pinned corner (UI-test driver in Benchmark, Anchor "Bottom right", Mesh
+picker A = Grid, B = Adaptive; one launch):
+
+| Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B | Last active vertices |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | A grid | 12.2 | 741 | 3.2 | 12.1 | 648 | 25,344 of 26,112 |
+| 2 | B adaptive | 12.4 | 734 | 0.5 | 8.2 | 312 | 1,098 of 2,376 |
+| 3 | B adaptive | 12.5 | 746 | 0.5 | 6.9 | 264 | 1,104 of 2,376 |
+| 4 | A grid | 12.5 | 749 | 3.6 | 5.6 | 264 | 25,344 of 26,112 |
+| 5 | A grid | 12.5 | 750 | 3.6 | 5.2 | 264 | 25,344 of 26,112 |
+| 6 | B adaptive | 12.5 | 742 | 0.5 | 5.2 | 264 | 1,158 of 2,376 |
+
+Medians: edge grid 754 frames, 3.8 / 11.5 ms; adaptive 754 frames,
+0.5 / 12.0 ms (average −87%, worst +4%). Corner grid 749 frames,
+3.6 / 5.6 ms; adaptive 742 frames, 0.5 / 6.9 ms (average −86%, worst
++23%, 7 fewer frames). G4 criterion ("adaptive no worse on any device"):
+edge turns meet it within 5%; the pinned-corner runs are **worse on worst
+frame and frames per run** in this sequence, though its first grid run
+included the first texture uploads and adaptive runs 2 and 3 followed a view
+replacement; the adaptive vertex counts differ from run to run, so the
+scripted run's last pose is not identical either.
+
+**R4, CPU drawing** (Benchmark, `PAGECURL_DEMO_BACKEND=Software`, three runs,
+plus one with `PAGECURL_DEMO_LIGHTING=Shader`):
+
+| Run | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B | Backend, mesh, lighting |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 11.3 | 679 | 5.1 | 17.3 | 2,480 | CPU (SKCanvasView), adaptive auto, per vertex auto |
+| 2 | 11.3 | 679 | 5.0 | 13.9 | 2,480 | same |
+| 3 | 11.3 | 679 | 5.0 | 14.4 | 2,480 | same |
+| shader | 11.3 | 678 | 5.1 | 14.6 | 2,480 | CPU (SKCanvasView), adaptive auto, **per vertex, shader unavailable** |
+
+CPU drawing keeps 60 frames per second here (5.0 ms average paint against
+3.8 ms for the GPU grid runs above), and the overlay shows R7 check 4's
+fallback line. How half-resolution motion looks needs maintainer review
+(R4 check 4).
+
+**R2, 120 Hz gate** (Benchmark, `PAGECURL_DEMO_HIGH_REFRESH` A = `false`,
+B = `true`, clean build with the Info.plist key):
+
+| Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Overlay frame-cap line |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | A 60 | 12.6 | 755 | 3.4 | 9.7 | 60 fps requested, 60 active (120 Hz screen) |
+| 2 | B 120 | 11.7 | 1,359 | 3.0 | 10.1 | 120 fps requested, 120 active (120 Hz screen) |
+| 3 | B 120 | 11.8 | 1,364 | 3.0 | 8.8 | same |
+| 4 | A 60 | 12.5 | 753 | 3.8 | 10.8 | 60 fps requested, 60 active (120 Hz screen) |
+| 5 | A 60 | 12.5 | 753 | 3.7 | 11.8 | same as run 1 |
+| 6 | B 120 | 11.8 | 1,364 | 3.0 | 12.0 | same as run 2 |
+
+Medians: 60 Hz 12.5 s, 753 frames, 3.7 / 10.8 ms; 120 Hz 11.8 s, 1,364
+frames (116 per second), 3.0 / 10.1 ms. Against R2's gate: about 8.6 ms
+average frame interval (frames ÷ run time; Instruments was not run), no rise
+in worst frame (−6%); the 20 turns took 5.6% less time at 120 Hz, so "the
+same turn duration" holds only approximately.
+
+The same six runs on the stale-plist app (no key; same commit) read "120 fps
+requested, 60 active (60 Hz screen)" with the switch on and drew 754 to 756
+frames in 12.5 to 12.6 s, 3.7 / 9.8 to 10.5 ms: **without the key the
+ProMotion iPhone stays at 60 Hz**, as R2 check 3 expects.
+
+Continuous turning (`PAGECURL_DEMO_SCRIPTED_TURNS=480`, 120 Hz): the run
+stopped after 13,750 frames (about 118 s) with "Run stopped: scene changed",
+and an earlier attempt on the no-key app stopped after 8,593 frames (about
+143 s). The phone locked itself (Auto-Lock) during both, so five minutes was
+not reached; over the 118 s the paint average was 3.0 ms and the worst
+frame 11.3 ms, within the 20-turn runs' range. Throttling over five minutes
+is not verified.
+
+**R6 check 4, Metal as the automatic view** (throwaway build of `f0c60fc`
+with `DefaultAutoGpuApi = PageGpuApi.Metal`, restored afterwards): two rounds
+each of a cold launch (`--terminate-existing`), a warm launch (Settings in
+front for 2 s, then the demo again) and a launch followed at once by
+Settings and, 2 s later, the demo again; 16 screenshots taken as fast as
+`devicectl` allows (about 0.6 to 1.7 s apart). Every screenshot after the
+launch screen shows page 1 drawn; the first cold screenshot shows the launch
+screen and the second cold round's first screenshot the cross-fade from it
+to the drawn page. **No blank page.** Whether the 1.5 s surface retry ran
+was not observable without a debugger; the view type (`SKMetalView`) was not
+checked in Xcode's view debugger.
+
+**Gestures** (UI-test driver, real `XCUICoordinate` drags on the device):
+in Single, Content, Benchmark and Calendar, an edge drag turned forward one
+page, a short drag released early returned (counter unchanged), a
+bottom-right corner drag and a fast flick each turned one page, a drag from
+the opposite edge turned back one page, and a two-finger pinch on the page
+changed nothing. Peel revealed the answer and the backward drag restored the
+note. In Spread, Magazine and Book the driver could not read the spread
+counter format ("01–02 / 08"), so their results are not recorded; each ended
+on "Turn complete". Haptics were not felt (needs maintainer review).
+
+**Lifecycle and no false fallback** (R2 check 4, R4 check 2, R1 check 4 in
+part; UI-test driver, performance overlay on): in Single, Spread, Content,
+Benchmark, Peel and Calendar, Next followed 0.15 s later by the Home button
+(then back to the app), by a rotation to landscape and back, or by a switch
+to Single and back: no crash, each turn completed once (counter advanced by
+one), and the backend line read "Backend: GL (SKGLView)" after every step.
+(XCUITest reported the app's state as not foreground right after
+reactivation although the following queries read its UI.) Magazine and Book
+and the three background-right-after-launch cycles did not run: the driver
+stopped when it scrolled the scene row the wrong way after Calendar.
+Frame callbacks after these steps were not traced (no Instruments).
+
+**Accessibility labels** (VoiceOver names read through XCUITest, not speech):
+each scene's page exposes one element with a description: Single "Single
+interactive page. Drag any free edge or corner."; Spread "Two-page spread.
+Drag the outer edge of either page."; Content's live view "Increment the live
+content counter" and its instruction text; Benchmark "Benchmark page. Drag
+any free edge or corner." plus the overlay text; Peel "Sticky note: What has
+a spine but no bones? ..."; Calendar "Wall calendar, January 2027. Lift the
+bottom edge, or use Next, to see February."; Magazine "Magazine spread 1 of
+4: Dawn on the coast. ..."; Book "Page 1. Alice's Adventures in Wonderland,
+..." and "Page 2. CHAPTER I. ..." with the slider "Go to page. Pages 1–2 of
+29, CHAPTER I". How VoiceOver speaks them needs maintainer review.
 
 ### Observations
 
@@ -369,12 +540,11 @@ not verified.
 
 ## Not run yet
 
-Everything not recorded above, in particular: iPhone 17 Pro R7 Spread and
-with Metal, G4, R4 CPU drawing, R2 120 Hz (key and no-key builds are
-built), R6 Metal-default first frame, gestures, lifecycle and scene sweep;
-the whole iPhone 12 (default build only: S6, G4, R7, scene sweep); the Mac;
-the emulator R4 fallback check; Android gestures and TalkBack speech; and
-the Android mesh-picker re-check after the disconnect fix. Checks removed for time at the maintainer's
+Everything not recorded above, in particular: on the iPhone 17 Pro,
+Instruments traces (dropped frames, idle frames, display link while idle,
+first-frame retry), five unbroken minutes at 120 Hz (Auto-Lock), and the
+lifecycle steps in Magazine and Book; the whole iPhone 12 (default build only: S6, G4, R7, scene sweep); the Mac;
+the emulator R4 fallback check; Android gestures and TalkBack speech. Checks removed for time at the maintainer's
 request: R1 pre-upload comparison (`PreUploadTexturesByDefault` off) and R2
 old-timer comparison (`UseDisplayClockByDefault` off): not run (trimmed for
 time). R3 snapshot timing: not run (trimmed for time).

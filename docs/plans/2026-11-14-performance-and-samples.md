@@ -37,7 +37,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | done 3958403 (not device-verified) |
 | R2 | 2 Renderer | Display-synchronized frame clock | S2 | blocked: device evidence (impl 094d5a0) — **Gate** for 120 Hz; public opt-in PreferHighRefreshRate added cd56e50; device evidence: see devices-2026-12 |
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | done 24c89e6 (not device-verified) |
-| R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified) |
+| R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified); device evidence: see devices-2026-12 |
 | R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified); device evidence: see devices-2026-12 |
 | R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate**; device evidence: see devices-2026-12 |
 | R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166); device evidence: see devices-2026-12 |
