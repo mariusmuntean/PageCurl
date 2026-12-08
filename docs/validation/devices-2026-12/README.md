@@ -7,16 +7,29 @@ and the [D3 device procedure](../d3-2026-12/README.md#device-procedure-for-the-g
 No shipped default was changed. Gate results below say what the evidence
 shows against each Gate's written criterion; the maintainer decides.
 
-## Status: in progress
+## Status: complete for this session (see "Not run" for the gaps)
 
 | Device | Status |
 | --- | --- |
 | iPhone 17 Pro | done except Instruments traces: S6, R6/R5, R7 (Single, Spread, Metal), G4 (edge, corner), R4 CPU drawing, R2 60 and 120 Hz (key and no key), R6 Metal-default first frame, gestures, lifecycle, accessibility labels |
 | Samsung Galaxy S24 | S6, G4 (edge, cone), R2 60 and 120 Hz, R7 (Single, Spread), D1 memory, lifecycle (part), accessibility labels recorded; gestures not verified |
-| Android emulator (R4 fallback only) | not yet run |
+| Android emulator (R4 fallback only) | fallback seen in one scene (Peel); timing not verified (`f0c60fc`) |
 | iPhone 12 (A14) | S6, G4 (edge, corner), R7 (Single, Spread), gestures, lifecycle (part), accessibility labels recorded (`f0c60fc`) |
 | Mac (M1 Pro, Mac Catalyst) | S6, R6/R5, R7, G4 in Single/Benchmark recorded (`f0c60fc`) |
 | Windows | out of scope (no device) |
+
+## Gate summary (evidence only; the maintainer decides)
+
+| Gate | Criterion | iPhone 17 Pro | iPhone 12 (A14) | Galaxy S24 | Mac |
+| --- | --- | --- | --- | --- | --- |
+| G4 adaptive mesh | no worse on any device; better on mid-range Android | edge within 5%; pinned corner worse on worst frame (+23%) and frames | worst frame worse (edge +24%, corner +6%); average −80% | better (average −80%, worst about −50%); flagship, mid-range open | no worse (worst −9%, 2 fewer frames) |
+| R6 Metal default | Metal ≤ GL +5% on run time, paint avg and worst, ≥ frames, both iPhones | fails (avg +11/+24%, worst +70% Single, fewer frames) | not run (trimmed) | n/a | passes in Single (+2% / −2%, more frames) |
+| R7 shader lighting | on's avg and worst within 5% of off's, ≥ frames | Single passes; Spread fails (worst +18%, 5 fewer frames); Metal: frames fail (6 fewer) | Single passes; Spread fails (worst +16%, 4 fewer frames) | fails (worst +88% / +40%, 1 and 5 fewer frames; noisy) | passes in Single |
+| R2 120 Hz | 8.3 ms intervals, same turn duration, no worse worst frame or throttling over 5 min; 60 Hz without the key | 120 fps reached, worst −6%, turns 5.6% shorter; stays 60 without the key; 5 min not reached (Auto-Lock) | 60 Hz screen (not applicable) | 8.3 ms intervals, same turn duration, no throttling over 20 runs, worst rose in 3 runs but not in 20 | not run |
+
+R6 is also not evaluated against an A13 or older iPhone, and R2's 60 Hz
+"steady 16.7 ms" check did not hold on the S24 (mixed 8.3 / 16.7 ms
+presents). No shipped default was changed.
 
 ## Build and method
 
@@ -692,13 +705,47 @@ Not run on the Mac: Spread, D2's video after a cancelled turn (needs eyes),
 the native fixture (not gate-deciding here; its `SnapshotCaptureTests`
 failure on this Mac is environmental).
 
+## Android emulator: R4 fallback with software GLES
+
+AVD Pixel_9_API_35_Android_15 (Android 15), started with `-gpu swiftshader`
+(`-no-snapshot -no-boot-anim -no-audio`). SurfaceFlinger reported "OpenGL ES
+3.1 (ANGLE ... Vulkan 1.3.0 (SwiftShader Device ...))", so OpenGL ES is
+available but entirely software. Release APK of `f0c60fc`. Functional
+evidence only; emulator timings are not valid for any Gate.
+
+Driver: launch, turn on the performance overlay in Single, then open every
+scene in turn and take two screenshots and read the overlay.
+
+| Scene | Backend line | Page in the screenshots |
+| --- | --- | --- |
+| Single (launch) | GL (SKGLView); first paint 845 ms | drawn |
+| Spread | GL (SKGLView) | drawn |
+| Content | GL (SKGLView) | drawn (live view) |
+| Benchmark | GL (SKGLView); first paint 367 ms | drawn |
+| Peel | **CPU (SKCanvasView), GPU fallback**; one CPU paint of 782 ms | first screenshot: empty stage; second: the note drawn by the CPU view |
+| Calendar | GL (SKGLView); first paint 352 ms | drawn |
+| Magazine | GL (SKGLView) | drawn |
+| Book | GL (SKGLView) | drawn |
+| Single (again) | GL (SKGLView) | drawn |
+
+R4 check 1: with software GLES the GPU view worked in seven of eight
+scenes (slow first frames, no fallback); in Peel it did not paint in time,
+the view switched to the CPU view, the overlay said "GPU fallback" and the
+note appeared. **The fallback fired and drew the page.** Whether the page
+appeared within about 3 s of the scene being shown is **not verified**: on
+this emulator each `screencap` and `uiautomator dump` took several seconds
+(the two Peel screenshots finished 18.6 s and 20.8 s after the scene tap
+returned), so the screenshots cannot time it, and which trigger fired was
+not read (no debugger). No crash or `AndroidRuntime` error from the app.
+Not run: `-gpu software` or guest-only rendering.
+
 ## Not run yet
 
 Everything not recorded above, in particular: on the iPhone 17 Pro,
 Instruments traces (dropped frames, idle frames, display link while idle,
 first-frame retry), five unbroken minutes at 120 Hz (Auto-Lock), and the
 lifecycle steps in Magazine and Book; R6 Metal against GL on an older iPhone (trimmed: default build only); Spread on the Mac;
-the emulator R4 fallback check; Android gestures and TalkBack speech. Checks removed for time at the maintainer's
+the emulator fallback timing; Android gestures and TalkBack speech. Checks removed for time at the maintainer's
 request: R1 pre-upload comparison (`PreUploadTexturesByDefault` off) and R2
 old-timer comparison (`UseDisplayClockByDefault` off): not run (trimmed for
 time). R3 snapshot timing: not run (trimmed for time).

@@ -85,10 +85,21 @@ Procedure, per device, with a Release build of the demo:
    allocation per frame and last active vertices from the overlay.
 4. Repeat on the Spread scene (start at the first spread).
 
+Recorded on 2026-12-07 and 2026-12-08; details, method and every other
+device check are in the [device record](../devices-2026-12/README.md).
+
 | Device | OS | Scene | Avg ms (3 runs) | Worst ms (3 runs) | Frames | Max alloc B | Vertices |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| | | Single | | | | | |
-| | | Spread | | | | | |
+| iPhone 17 Pro (`8b40445`) | iOS 27.2.1 | Single | 3.6, 3.6, 3.6 | 12.5, 6.2, 5.7 | 751, 746, 750 | 264 | 25,344 of 26,112 |
+| iPhone 17 Pro (`8b40445`) | iOS 27.2.1 | Spread | 2.5, 2.5, 2.6 | 6.1, 5.4, 5.6 | 837, 836, 843 | 648 | 24,576 of 26,112 |
+| iPhone 12, A14 (`f0c60fc`) | iOS 27.2.1 | Single | 3.7, 3.8, 3.8 | 17.4, 6.8, 6.3 | 746, 747, 748 | 648 | 25,344 of 26,112 |
+| iPhone 12, A14 (`f0c60fc`) | iOS 27.2.1 | Spread | 2.6, 2.6, 2.6 | 10.3, 5.6, 5.5 | 824, 833, 827 | 648 | 24,576 of 26,112 |
+| Galaxy S24, flagship (`8b40445`) | Android 14 | Single | 9.7, 9.8, 9.8 | 17.4, 18.2, 35.6 | 716, 715, 717 | 888 | 25,344 of 26,112 |
+| Galaxy S24, flagship (`8b40445`) | Android 14 | Spread | 9.7, 9.7, 9.6 | 38.0, 16.6, 16.8 | 738, 747, 742 | 888 | 24,576 of 26,112 |
+| Mac M1 Pro, Catalyst (`f0c60fc`) | macOS 27.2.1 | Single | 4.6, 4.5, 4.5 | 5.2, 5.1, 5.1 | 682, 685, 684 | 808 | 25,344 of 26,112 |
+
+Not recorded: Spread on the Mac (no launch variable) and a mid-range
+Android phone (none available).
 
 For reference only (not a device result): the Mac Catalyst native fixture
 on the M1 Pro above logged `Run: 20/20 turns in 11.2 s, 652 frames, Frame
