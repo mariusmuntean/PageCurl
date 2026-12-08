@@ -30,7 +30,8 @@ var view = new PageTurnView { PreferHighRefreshRate = true };
 iPhone apps must also set the `CADisableMinimumFrameDurationOnPhone`
 Info.plist key to `true`; iOS keeps an app at 60 Hz without it. iPad and Mac
 need no key. On Android, frames follow the display's current refresh rate.
-The default stays at 60 until device measurements justify a change.
+The default stays at 60: after device measurements on iPhone and Android the
+maintainer kept it, so 120 Hz is an opt-in.
 
 ## Rendering choices
 

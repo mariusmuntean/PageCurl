@@ -50,8 +50,8 @@ Without it the control draws through SkiaSharp's own view, as in 0.1.2.
 
 Version 0.2.0 is additive: settling on the display's clock, textures uploaded
 while idle and single-pass Apple snapshots are on by default; adaptive meshes,
-Metal, shader lighting and 120 Hz turns (`PreferHighRefreshRate`) are opt-in
-until device evidence exists. See the
+Metal, shader lighting and 120 Hz turns (`PreferHighRefreshRate`) are opt-in;
+after device checks the maintainer kept them off by default. See the
 [0.2.0 release notes](docs/releases/0.2.0.md).
 
 The [quick start](docs/site/getting-started.md) covers XAML setup and navigation;

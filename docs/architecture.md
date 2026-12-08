@@ -65,8 +65,8 @@ wedges need no sort.
 `PageMeshTessellation.Grid` (`Build`), `Adaptive` (`BuildAdaptive`) or `Auto`,
 the default, which lets the library choose. `PageCurlRenderer` resolves
 `Auto` through the internal constant `PageCurlRenderer.AutoTessellation`,
-which is `Grid`. Adaptive meshes become the default only after device
-evidence (plan item G4, a Gate), so the shipped views draw the grid exactly as
+which is `Grid`. After the device checks the maintainer kept that default
+(plan item G4, 2026-12-08), so the shipped views draw the grid exactly as
 before; `PageTurnView.ActiveTessellation` reports the resolved choice. In
 adaptive mode the renderer builds every active turn (edge, spread and pinned
 corner) with the public `BuildAdaptive`, allocates no grid buffer, and sizes
@@ -136,9 +136,9 @@ The view sets the clock's cap from that property each time a run starts, so a
 change applies from the next animation on the same clock; a run keeps the cap
 it started with, and the dispatcher timer ignores the cap. The property's
 default comes from the internal `FrameClock.HighRefreshRateByDefault`
-(false) until device evidence (R2's Gate). Physics are unchanged: each tick
-samples `AnimationTimestampProvider` and passes the elapsed time to
-`PageTurnController.Tick`, as the timer did.
+(false; the maintainer kept it after R2's device checks). Physics are
+unchanged: each tick samples `AnimationTimestampProvider` and passes the
+elapsed time to `PageTurnController.Tick`, as the timer did.
 
 Render backends (plan item R4) are chosen by a handler, not by the view.
 `PageTurnView` remains an `SKGLView`, and an app that only calls
@@ -194,9 +194,9 @@ backend throws when the Metal view cannot be created. The internal
 item R6; the native fixture sets it to run every view on Metal.
 
 Plan item R6 (Metal as the Apple default) is that switch: the constant
-`PageTurnViewHandler.DefaultAutoGpuApi`, which stays `OpenGL` until device
-evidence opens the gate (`AutoGpuApi` is the value in use; tests and the
-fixture set it). With it at `Metal`, `Auto` resolves to the Metal surface on
+`PageTurnViewHandler.DefaultAutoGpuApi`, which stays `OpenGL` (the
+maintainer kept it after the device checks, 2026-12-08; `AutoGpuApi` is the
+value in use; tests and the fixture set it). With it at `Metal`, `Auto` resolves to the Metal surface on
 iOS and Mac Catalyst and to SkiaSharp's view elsewhere, and a Metal surface
 that `Auto` chose fails over to SkiaSharp's own GPU view before the CPU: on
 creation failure (under the `Auto` and `Gpu` backends), on a frame without a

@@ -1,11 +1,16 @@
-# Performance and samples plan — completion report (2026-12-07)
+# Performance and samples plan — completion report (2026-12-07, updated 2026-12-08)
 
 Report for the [performance and samples plan](2026-11-14-performance-and-samples.md)
 on branch `perf-and-samples`. Every item was worked by a single agent, one at a
 time. No person reviewed the code; tests, golden images, API compatibility
-against 0.1.2 and the S5 benchmarks were the safety net. **No device numbers
-exist for any item**, so every device-dependent result below is from a Mac
-(Apple Silicon, CPU raster or the Mac Catalyst native fixture) or hosted CI.
+against 0.1.2 and the S5 benchmarks were the safety net. The report was
+written before any device numbers existed; device checks on an iPhone 17 Pro,
+an iPhone 12, a Galaxy S24 and a Mac followed
+([device record](../validation/devices-2026-12/README.md)), and the
+maintainer's decisions on them are under
+[Device Gate decisions](#device-gate-decisions-2026-12-08). Benchmark results
+below are from a Mac (Apple Silicon, CPU raster or the Mac Catalyst native
+fixture) or hosted CI.
 
 Version is 0.2.0 (`b43dcd5`). Nothing was published, tagged or released.
 
@@ -18,14 +23,14 @@ Version is 0.2.0 (`b43dcd5`). Nothing was published, tagged or released.
 | G1 | done | 1d23107 | strip tessellation available (`Adaptive`) |
 | G2 | done | 03e4a8b | spread strips available |
 | G3 | done | 7a06e75 | cone wedges available |
-| G4 | **blocked: device evidence** (Gate) | 79ba9a1 | `Auto` still means Grid |
+| G4 | done: maintainer kept default 2026-12-08 (Gate) | 79ba9a1 | `Auto` means Grid; opt in with `Tessellation = Adaptive` |
 | R1 | done, not device-verified | 3958403 | idle pre-upload on |
-| R2 | **blocked: device evidence** (Gate for 120 Hz) | 094d5a0 | display clock on, `HighRefreshRateByDefault = false` |
+| R2 | done: maintainer kept default 2026-12-08 (Gate for 120 Hz) | 094d5a0 | display clock on, `HighRefreshRateByDefault = false`; opt in with `PreferHighRefreshRate` |
 | R3 | done, not device-verified | 24c89e6 | single-pass Apple snapshots on, resolution cap off |
 | R4 | done, not device-verified | 242f758 | opt-in `UsePageCurl()`; GPU unless it fails |
 | R5 | done, not device-verified | 8bc2a7a | Metal opt-in (`GpuApi`) |
-| R6 | **blocked: device evidence** (Gate) | e76c3ca | Auto stays OpenGL |
-| R7 | **blocked: device evidence** | 5467166 | Auto lighting stays per-vertex |
+| R6 | done: maintainer kept default 2026-12-08 (Gate) | e76c3ca | Auto stays OpenGL; opt in with `GpuApi = Metal` |
+| R7 | done: maintainer kept default 2026-12-08 | 5467166 | Auto lighting stays per-vertex; opt in with `LightingQuality = Shader` |
 | D1 | done | 3b2d0b6 | demo: 1 GPU surface at launch (was 4) |
 | D2 | done, not device-verified | 64f6afe | Video caption states a turn shows a still |
 | D3 | done | 33d7cc3 | Benchmark scene with backend and mesh pickers |
@@ -34,7 +39,7 @@ Version is 0.2.0 (`b43dcd5`). Nothing was published, tagged or released.
 | D6 | done, not device-verified | 871810a | 07 Magazine scene (pictures drawn in code) |
 | D7 | done, not device-verified | 8ed3065, fix 8edb1c0 | 08 Book scene (public-domain *Alice*, chapters I–II) |
 | D8 | done, not device-verified | 9a07bf1 | page 07 is a fine-detail town map |
-| X1 | **blocked: device evidence** (Gate) | prep 8114c4b | 0.2.0 notes and record written, not published |
+| X1 | ready (Gate resolved 2026-12-08) | prep 8114c4b | 0.2.0 notes and record written, not published; maintainer-only checks left: lighting look, VoiceOver/TalkBack speech, haptics |
 
 Details and evidence: `docs/validation/<item>-2026-1x/README.md` per item and
 the [0.2.0 validation record](../validation/release-0.2.0-2026-12/README.md).
@@ -64,24 +69,40 @@ Native fixture (Mac Catalyst): scripted 20-turn run 5.0 ms average, 6.0 ms
 worst frame, 264 B maximum allocation per frame. Native assertions: 178 PASS.
 Hosted CI (run 47814798058 at `8edb1c0`): all jobs pass.
 
-## Device checks needed
+## Device Gate decisions (2026-12-08)
 
-The complete, per-platform list with procedures is in the
-[0.2.0 validation record](../validation/release-0.2.0-2026-12/README.md#device-checks-still-needed).
-The checks that open Gates, in priority order:
+The maintainer kept all four gated defaults; no source default changed. The
+deciding numbers, from the [device record](../validation/devices-2026-12/README.md):
 
-1. **S6 baseline** on every device: Single and Spread, "Turn 20 pages" ×3.
-2. **G4** (adaptive mesh default): grid vs adaptive in the Benchmark scene,
-   also with Anchor "Bottom right"; adaptive must be no worse anywhere and
-   better on a mid-range Android phone.
-3. **R6** (Metal default on Apple): Metal vs GL on a recent and an A13-or-older
-   iPhone, within 5%; no blank first frame cold, warm or backgrounded.
-4. **R2** (120 Hz): ProMotion iPhone and 90/120 Hz Android with
-   `HighRefreshRateByDefault = true`; 60 Hz devices stay at 60 Hz.
-5. **R7** (shader lighting): on vs off within 5%; OpenGL ES (Android) and
-   ANGLE (Windows) have never run it.
-6. **Windows**: the demo has never run (R4 handler, R2 frame clock, R7).
-7. **Demo scenes** D1–D8 on a phone, with VoiceOver/TalkBack.
+- **G4, `Auto` = `Grid` kept:** adaptive meshes cut average paint about 80%
+  on the Galaxy S24 (2.0 against 9.8 ms) and were no worse on the Mac (worst
+  −9%), but the worst frame rose on the iPhone 12 (15.2 against 12.3 ms, +24%)
+  and in the iPhone 17 Pro's pinned-corner turns (6.9 against 5.6 ms, +23%).
+- **R2, 60 fps cap kept (`HighRefreshRateByDefault = false`):** 120 Hz worked
+  on the iPhone 17 Pro (1,364 against 753 frames per run, worst −6%) and the
+  Galaxy S24 (8.3 ms intervals, no throttling over 20 runs), but the S24's
+  median worst frame rose from 18.2 to 28.1 ms over three runs.
+- **R6, `GpuApi = Auto` = OpenGL kept:** on the iPhone 17 Pro Metal's average
+  paint was 11% (Single) and 24% (Spread) above GL's, its worst frame 70%
+  higher in Single (10.7 against 6.3 ms), with fewer frames (676 against 835
+  in Spread); only the Mac was within 5%.
+- **R7, `LightingQuality = Auto` = `Vertex` kept:** shader lighting passed in
+  Single on both iPhones and the Mac, but in Spread its worst frame rose 18%
+  (iPhone 17 Pro) and 16% (iPhone 12) with 4 to 5 fewer frames, and the
+  Galaxy S24's worst frame rose 88% and 40%.
+
+Apps opt in per view: `PageCurlOptions.Tessellation =
+PageMeshTessellation.Adaptive` (passed to the `PageTurnView` constructor),
+`PageTurnView.GpuApi = PageGpuApi.Metal` (with `UsePageCurl()`),
+`PageTurnView.LightingQuality = PageLightingQuality.Shader` and
+`PageTurnView.PreferHighRefreshRate = true`, which on an iPhone also needs
+`CADisableMinimumFrameDurationOnPhone` = `true` in the app's Info.plist
+([release notes](../releases/0.2.0.md#kept-defaults)).
+
+X1 is ready from release prep `8114c4b`; the version stays 0.2.0 and nothing
+is published or tagged. Left for the maintainer: the look of shader lighting,
+VoiceOver and TalkBack speech, haptics, and publishing. Checks that were not
+run are listed in the [validation record](../validation/release-0.2.0-2026-12/README.md#device-checks-still-needed).
 
 ## Known risks
 
@@ -104,6 +125,9 @@ The checks that open Gates, in priority order:
   not run during this plan (missing `SimulatorKit`/`cua`).
 
 ## Decisions taken by the maintainer during the plan
+
+- G4, R2, R6 and R7 keep their shipped defaults (2026-12-08), on the
+  device evidence above; each stays an opt-in.
 
 - Four placeholder assertions that the public `BuildAdaptive` throws were
   replaced (8b23d40).

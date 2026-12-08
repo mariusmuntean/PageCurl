@@ -96,11 +96,12 @@ frames over 60 frames of a 120 Hz display; the dispatcher timer ignores the
 cap. `PublicApiTests` checks it is a public read-write bindable `bool`.
 Tessellation checks require `PageMeshTessellation.Auto` to resolve to the
 grid for `PageTurnView`, `PageCurlView` and `PageSpreadView` (the shipped
-default until G4's device gate), reject undefined values, and leave `Build`
-and `BuildAdaptive` output unchanged by the option. In adaptive mode, edge,
-spread and pinned-corner frames must equal the G1 to G3 comparison renderer
-pixel for pixel while the Skia arrays are sized to the adaptive capacity, and
-warmed adaptive frames must allocate only the two vertex wrappers.
+default, kept by the maintainer after G4's device checks), reject undefined
+values, and leave `Build` and `BuildAdaptive` output unchanged by the
+option. In adaptive mode, edge, spread and pinned-corner frames must equal
+the G1 to G3 comparison renderer pixel for pixel while the Skia arrays are
+sized to the adaptive capacity, and warmed adaptive frames must allocate
+only the two vertex wrappers.
 Render backend checks (plan item R4) drive the PageCurl handler with fake
 surfaces, since the neutral target has no native views. `RenderBackend`
 defaults to `Auto`, `ActiveRenderBackend` to `Gpu` and is read-only, undefined

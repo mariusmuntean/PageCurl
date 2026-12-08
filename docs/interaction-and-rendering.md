@@ -101,8 +101,10 @@ the rasterizer walks every triangle one scanline at a time, and the long, thin
 wedge triangles of a pinned-corner turn cross about 60% more scanlines than the
 grid's compact cells for the same area, so a cone frame rasterizes about 9%
 slower on the CPU even though building and submitting it is about 30 times
-cheaper. Edge and spread strips do not show this. Whether thin wedges cost
-anything on GPU rasterizers is part of the device evidence G4 still needs.
+cheaper. Edge and spread strips do not show this. On the iPhone 17 Pro's GPU
+the adaptive pinned-corner runs had a 23% higher median worst frame than the
+grid, one reason the maintainer kept `Grid` as the default (G4,
+[device record](validation/devices-2026-12/README.md)).
 
 `PageAspectLayout.Fit` uses width divided by height. Pass a positive explicit
 ratio, `0` for intrinsic content size, or let the `0.75` fallback apply when no
@@ -126,8 +128,9 @@ shadow the facing page. A narrow edge shadow of the flap is drawn after the
 front page, so it falls along the flap's edges on the page it lies on. The
 flap's underside and flat paper are drawn exactly as with vertex shading.
 Because the highlight reads the interpolated shade, grid and adaptive meshes
-place it slightly differently. `Auto` resolves to `Vertex` until device
-evidence changes the default (internal `PageCurlRenderer.AutoLightingQuality`).
+place it slightly differently. `Auto` resolves to `Vertex` (internal
+`PageCurlRenderer.AutoLightingQuality`); the maintainer kept that default
+after the device checks (R7, 2026-12-08).
 The software backend and raster canvases always shade per vertex, and so does
 a renderer whose effect fails to compile (`ActiveLightingQuality` reports
 `Vertex`).

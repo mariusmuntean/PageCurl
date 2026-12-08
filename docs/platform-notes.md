@@ -23,8 +23,9 @@ not prove that the native workload, signing, simulator, or device path works.
 
 The rendering paragraphs below describe 0.2.0. The
 [0.2.0 release notes](releases/0.2.0.md) list which paths are on by default,
-which are opt-in and which are gated on device evidence; none of the 0.2.0
-paths has run on a physical device yet.
+which are opt-in, and why the gated defaults were kept after the device
+checks on an iPhone 17 Pro, an iPhone 12, a Galaxy S24 and a Mac
+([device record](validation/devices-2026-12/README.md)).
 
 By default the control is drawn by SkiaSharp's `SKGLView` handler, whose
 native view is a `GLKView`-based OpenGL ES view on iOS, an `SKMetalView` on
@@ -47,11 +48,12 @@ default GPU view (plan item R5). On iOS this replaces the deprecated OpenGL ES
 and the difference is that the PageCurl handler hosts and drives the
 `SKMetalView` itself. The Metal view draws on demand and, while a turn
 settles, once per display-clock tick. Android and Windows ignore the request.
-`Auto` keeps SkiaSharp's default view until device numbers justify making
-Metal the Apple default (plan item R6).
+`Auto` keeps SkiaSharp's default view: the iPhone 17 Pro's numbers did not
+justify making Metal the Apple default (plan item R6, kept 2026-12-08).
 
 Plan item R6 implements that default behind an internal switch and keeps it
-off until iPhone and Mac numbers show Metal no slower than GL. Once it is on,
+off: on the iPhone 17 Pro Metal was slower than GL (the maintainer kept the
+default on 2026-12-08). If it is turned on,
 `Auto` hosts the Metal view on iOS and Mac Catalyst for apps that call
 `UsePageCurl()` (apps that do not are unaffected), and a Metal view that
 `Auto` chose and that cannot be created, paints without a GPU context or shows
@@ -79,7 +81,8 @@ follow the screen's refresh rate up to 120 frames per second, at the cost of
 more battery and GPU time while pages move. 60 Hz screens are unaffected and
 an idle view draws nothing either way. A change applies from the next turn or
 settle animation on the same view; one already running keeps its rate. The
-shipped default stays off until device verification (plan item R2's gate).
+shipped default stays off (plan item R2; the maintainer kept it after the
+device checks, 2026-12-08).
 
 - **iOS and Mac Catalyst.** The display link asks for 80 to 120 fps
   (`PreferredFrameRateRange`, preferred 120) instead of a fixed 60. An iPhone

@@ -5,19 +5,22 @@
 Version 0.2.0 (performance and samples plan) is prepared on `perf-and-samples`
 with the package version bumped; it is not tagged or published. See the
 [release notes](releases/0.2.0.md) and the
-[validation record](validation/release-0.2.0-2026-12/README.md). Its gate is
-open: the plan requires physical-device numbers before and after, and none
-exist. Before publishing, the maintainer needs:
+[validation record](validation/release-0.2.0-2026-12/README.md). Its device
+gate is resolved: device numbers exist for an iPhone 17 Pro, an iPhone 12, a
+Galaxy S24 and a Mac ([device record](validation/devices-2026-12/README.md)),
+and on 2026-12-08 the maintainer kept every gated default. Before publishing,
+the maintainer needs:
 
-- the device checks listed per platform in the validation record, at least the
-  S6 baseline runs on a recent iPhone, a mid-range Android phone and a Mac;
+- the checks left to a person: the look of shader lighting, VoiceOver and
+  TalkBack speech, and haptics;
 - a hosted Verify run on the release commit (all four jobs);
 - the usual complete distribution, API compatibility against 0.1.2 and a
   fresh external consumer from NuGet.org after publication.
 
 The gated defaults (adaptive meshes, Metal on Apple, shader lighting, 120 Hz
-settling) stay off in 0.2.0 and can each be enabled in a later release after
-their device checks pass; enabling one needs no public API change.
+settling) stay off in 0.2.0 by the maintainer's decision; apps opt in per
+view ([release notes](releases/0.2.0.md#kept-defaults)). A later release can
+enable one without a public API change if new device evidence supports it.
 
 ## 0.1.2 and earlier
 

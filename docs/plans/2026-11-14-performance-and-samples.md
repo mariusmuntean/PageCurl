@@ -14,7 +14,9 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 - One item = one implementation commit (or a few, if the item says so), followed
   by a separate commit `Record <ID> as done` that updates this table.
 - Status values: `todo`, `in progress`, `done <short-hash>`,
-  `blocked: <reason>`, `done <hash> (not device-verified)`.
+  `blocked: <reason>`, `done <hash> (not device-verified)`,
+  `done: maintainer kept default <date>` (a Gate the maintainer closed without
+  changing the shipped default), `ready: <state>` (X1 only).
 - Items marked **Gate** need evidence from a physical device or a human. The
   coding agent implements everything up to the gate, records the state as
   `blocked: device evidence`, and moves to the next unblocked item.
@@ -33,14 +35,14 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | G1 | 1 Geometry | Strip tessellation for edge (cylinder) turns | S3, S4, S5 | done 1d23107 |
 | G2 | 1 Geometry | Strip tessellation for spread (across-hinge) turns | G1 | done 03e4a8b |
 | G3 | 1 Geometry | Wedge tessellation for pinned-corner (cone) turns | G1 | done 7a06e75 |
-| G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | blocked: device evidence (impl 79ba9a1) — **Gate**; device evidence: see devices-2026-12 |
+| G4 | 1 Geometry | Renderer uses adaptive meshes by default | G2, G3, S6 | done: maintainer kept default 2026-12-08 (device evidence devices-2026-12) — impl 79ba9a1, **Gate** |
 | R1 | 2 Renderer | Pre-upload textures and mipmaps while idle | S3, S5 | done 3958403 (not device-verified) |
-| R2 | 2 Renderer | Display-synchronized frame clock | S2 | blocked: device evidence (impl 094d5a0) — **Gate** for 120 Hz; public opt-in PreferHighRefreshRate added cd56e50; device evidence: see devices-2026-12 |
+| R2 | 2 Renderer | Display-synchronized frame clock | S2 | done: maintainer kept default 2026-12-08 (device evidence devices-2026-12) — impl 094d5a0, **Gate** for 120 Hz; public opt-in PreferHighRefreshRate added cd56e50 |
 | R3 | 2 Renderer | Single-pass, resolution-capped Apple snapshots | S5 | done 24c89e6 (not device-verified) |
 | R4 | 2 Renderer | Render-backend abstraction with CPU fallback | S2, S3, G4 | done 242f758 (not device-verified); device evidence: see devices-2026-12 |
 | R5 | 2 Renderer | Metal backend on iOS and Mac Catalyst (opt-in) | R4 | done 8bc2a7a (not device-verified); device evidence: see devices-2026-12 |
-| R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | blocked: device evidence (impl e76c3ca) — **Gate**; device evidence: see devices-2026-12 |
-| R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | blocked: device evidence (impl 5467166); device evidence: see devices-2026-12 |
+| R6 | 2 Renderer | Make Metal the Apple default | R5, S6 | done: maintainer kept default 2026-12-08 (device evidence devices-2026-12) — impl e76c3ca, **Gate** |
+| R7 | 2 Renderer | GPU lighting shader with vertex-shade fallback | G4, R4 | done: maintainer kept default 2026-12-08 (device evidence devices-2026-12) — impl 5467166 |
 | D1 | 3 Samples | Trim scenes: drop Content→Image, fold Backside into Single, lazy surfaces | S6 | done 3b2d0b6; device evidence: see devices-2026-12 |
 | D2 | 3 Samples | Make the Video sample honest | D1 (R3 optional) | done 64f6afe (not device-verified) |
 | D3 | 3 Samples | Performance scene with backend and mesh toggles | S6, G4, R4 | done 33d7cc3 |
@@ -49,7 +51,7 @@ as fast as today. Read [Ground rules](#ground-rules) before starting any item.
 | D6 | 3 Samples | Magazine spread with full-bleed images | D1 | done 871810a (not device-verified) |
 | D7 | 3 Samples | Book reader with real paginated text | D1, D6 | done 8ed3065 (not device-verified) |
 | D8 | 3 Samples | Replace the 2× "larger image" page with a real high-detail page | D1 | done 9a07bf1 (not device-verified) |
-| X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | blocked: device evidence (prep 8114c4b) — **Gate** |
+| X1 | 4 Release | Docs, release notes and device validation record for 0.2.0 | all above | ready: release prep 8114c4b — **Gate** resolved 2026-12-08; remaining maintainer-only checks: lighting look, VoiceOver/TalkBack speech, haptics; publishing by maintainer |
 
 ## Ground rules
 
@@ -291,6 +293,9 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   needs the maintainer to approve changing an existing renderer test that
   reads the grid buffer of a default renderer. Counts as done for
   dependencies. See `docs/validation/g4-2026-12/README.md`.
+- **Decision (maintainer, 2026-12-08):** keep `Auto` = `Grid`. Device
+  evidence: [devices-2026-12](../validation/devices-2026-12/README.md).
+  Opt in with `PageCurlOptions.Tessellation = Adaptive`.
 
 ---
 
@@ -325,6 +330,11 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   timestamp provider; a test proves the clock stops when idle and on teardown;
   native fixture timing probes pass. 120 Hz behavior is device-verified by the
   maintainer.
+- **Decision (maintainer, 2026-12-08):** keep
+  `FrameClock.HighRefreshRateByDefault = false` (60 fps cap). Apps opt in
+  per view with `PreferHighRefreshRate = true` plus the iOS Info.plist key
+  `CADisableMinimumFrameDurationOnPhone`. Device evidence:
+  [devices-2026-12](../validation/devices-2026-12/README.md).
 
 ### R3 — Single-pass Apple snapshots
 
@@ -407,6 +417,9 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   needs new API and changes `PerformanceOverlayTests`' `Backend: GL`
   expectation for runs through the PageCurl handler. Counts as done for
   dependencies. See `docs/validation/r6-2026-12/README.md`.
+- **Decision (maintainer, 2026-12-08):** keep `Auto` = `OpenGL`
+  (SkiaSharp's view). Opt in with `GpuApi = Metal` and `UsePageCurl()`.
+  Device evidence: [devices-2026-12](../validation/devices-2026-12/README.md).
 
 ### R7 — GPU lighting shader
 
@@ -433,6 +446,9 @@ Nothing in this phase changes shipped behavior. It makes later phases provable.
   (M1 Pro, 1170×1560) lighting adds 0.6–1.4 ms of GPU work per frame; no
   device numbers exist, so the S6 acceptance is open. Counts as done for
   dependencies. See `docs/validation/r7-2026-12/README.md`.
+- **Decision (maintainer, 2026-12-08):** keep `Auto` = `Vertex`. Opt in
+  with `LightingQuality = Shader`. Device evidence:
+  [devices-2026-12](../validation/devices-2026-12/README.md).
 
 ---
 
@@ -566,3 +582,10 @@ D1 can be done any time after S6; it does not depend on Phase 1 or 2.
   package-consumer results.
 - Bump `VersionPrefix` to `0.2.0`. Publishing to nuget.org is done by the
   maintainer, not the agent.
+- **Status (2026-12-08):** the device Gate is resolved: the maintainer kept
+  the G4, R2, R6 and R7 defaults on the
+  [device evidence](../validation/devices-2026-12/README.md). Ready for
+  release from prep `8114c4b`; version stays 0.2.0. Remaining checks for the
+  maintainer only: the lighting look, VoiceOver and TalkBack speech, and
+  haptics. Publishing, the tag and the GitHub release are done by the
+  maintainer.

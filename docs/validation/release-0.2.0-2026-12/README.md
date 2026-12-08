@@ -6,13 +6,28 @@ CPUs), Release, on the release-preparation tree (`VersionPrefix` 0.2.0).
 Nothing was packed for publication, pushed to NuGet.org, tagged or released.
 What 0.2.0 contains: [release notes](../../releases/0.2.0.md).
 
-## Status: prepared; the Gate is open
+## Status: ready; the device Gate is resolved (2026-12-08)
 
 X1 is a Gate. The plan asks for "device numbers before/after, golden results
-and package-consumer results". Golden and package-consumer results are below.
-**No device numbers exist** for any item of the plan, before or after, so the
-Gate cannot close. The [device checks](#device-checks-still-needed) below are
-collected from every item's evidence record; none has been run.
+and package-consumer results". Golden and package-consumer results are below;
+device numbers for an iPhone 17 Pro, an iPhone 12, a Galaxy S24 and a Mac are
+in the [device record](../devices-2026-12/README.md). On 2026-12-08 the
+maintainer kept all four gated defaults ([decisions](#maintainer-decisions-2026-12-08)),
+which resolves the Gate. Release prep is `8114c4b`; the version stays 0.2.0
+and nothing is published or tagged. Left for the maintainer only: the look of
+shader lighting, VoiceOver and TalkBack speech, haptics, and publishing.
+
+## Maintainer decisions (2026-12-08)
+
+No source default changed. Each behavior stays an opt-in
+([release notes](../../releases/0.2.0.md#kept-defaults)).
+
+| Gate | Kept default | Deciding device numbers | Opt-in |
+| --- | --- | --- | --- |
+| G4 mesh | `Auto` = `Grid` (`PageCurlRenderer.AutoTessellation`) | Adaptive cut average paint about 80% on the Galaxy S24 (2.0 against 9.8 ms) and was no worse on the Mac (worst −9%), but the worst frame rose on the iPhone 12 (15.2 against 12.3 ms, +24%) and in the iPhone 17 Pro's pinned-corner turns (6.9 against 5.6 ms, +23%, 7 fewer frames), so "no worse on any device" was not met. | `PageCurlOptions.Tessellation = PageMeshTessellation.Adaptive` |
+| R2 120 Hz | `FrameClock.HighRefreshRateByDefault = false` (60 fps cap) | 120 Hz worked on the iPhone 17 Pro (1,364 against 753 frames per run, worst −6%) and the Galaxy S24 (8.3 ms intervals, no throttling over 20 runs), but the S24's median worst frame rose from 18.2 to 28.1 ms over three runs and the five-minute iPhone run was not reached. | `PageTurnView.PreferHighRefreshRate = true`, plus `CADisableMinimumFrameDurationOnPhone` = `true` in an iPhone app's Info.plist |
+| R6 Metal | `GpuApi = Auto` = OpenGL (`PageTurnViewHandler.DefaultAutoGpuApi`) | On the iPhone 17 Pro Metal's average paint was 11% (Single) and 24% (Spread) above GL's, its worst frame 70% higher in Single (10.7 against 6.3 ms) and it drew fewer frames (676 against 835 in Spread); only the Mac was within 5%. | `PageTurnView.GpuApi = PageGpuApi.Metal` with `UsePageCurl()` |
+| R7 lighting | `LightingQuality = Auto` = `Vertex` (`PageCurlRenderer.AutoLightingQuality`) | Shader lighting passed in Single on both iPhones and the Mac, but in Spread its worst frame rose 18% (iPhone 17 Pro) and 16% (iPhone 12) with 4 to 5 fewer frames, the Galaxy S24's worst frame rose 88% and 40%, and with Metal the iPhone 17 Pro drew 6 fewer frames. | `PageTurnView.LightingQuality = PageLightingQuality.Shader` |
 
 ## Local results
 
@@ -116,7 +131,9 @@ values are in the full reports (for example `cpu frame adaptive edge`
 
 ## Device checks still needed
 
-Device runs started on 2026-12-07; results are in the
+The maintainer resolved the Gate on 2026-12-08 with the evidence below; the
+remaining items are kept as the procedure for later device runs, not as
+release blockers. Device runs started on 2026-12-07; results are in the
 [device record](../devices-2026-12/README.md). Done so far: iPhone 17 Pro
 S6 baseline, R6/R5 Metal against GL in Single and Spread, R7 lighting in
 Single, Spread and with Metal, G4 (edge and pinned corner), R4 CPU drawing,
@@ -130,7 +147,8 @@ at `f0c60fc` and re-checked on the phone. iPhone 12 (A14, one generation
 newer than the plan's older iPhone): S6, G4, R7, gestures, lifecycle and
 labels. Mac: S6, R6/R5, R7 and G4 in Single and Benchmark. Android
 emulator: R4 fallback seen with software GLES (timing not verified). Gate
-results are summarized in the record; no default was changed. Every other
+results are summarized in the record; no default was changed, and the
+maintainer kept all four ([decisions](#maintainer-decisions-2026-12-08)). Every other
 check below is open. Devices named by the plan (S6): a recent iPhone, an
 older iPhone (A13 or earlier, for R6 and R7), a mid-range Android phone and a
 Mac. R2 also needs a ProMotion iPhone, a 60 Hz iPhone, a 90 or 120 Hz Android
