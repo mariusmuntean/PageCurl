@@ -31,6 +31,13 @@ internal interface IFrameClock : IDisposable
 
     /// <summary>Ends the active run, if any.</summary>
     void Stop();
+
+    /// <summary>
+    /// The frame-rate cap for the next run; 0 or less disables pacing. A running
+    /// run keeps the cap it started with. Clocks that are not display-paced (the
+    /// dispatcher timer) ignore changes and report 0.
+    /// </summary>
+    int MaximumFramesPerSecond { get; set; }
 }
 
 /// <summary>
@@ -42,8 +49,8 @@ internal interface IFrameClock : IDisposable
 internal abstract class FrameClock : IFrameClock
 {
     /// <summary>
-    /// The frame-rate cap used when <see cref="HighRefreshRateByDefault"/> is
-    /// <see langword="false"/>: the rate of the dispatcher timer the clocks replace.
+    /// The frame-rate cap used when high refresh rates are not preferred: the rate
+    /// of the dispatcher timer the clocks replace.
     /// </summary>
     internal const int DefaultMaximumFramesPerSecond = 60;
 
@@ -58,25 +65,57 @@ internal abstract class FrameClock : IFrameClock
     internal static bool UseDisplayClockByDefault { get; set; } = true;
 
     /// <summary>
-    /// Internal switch, gated on device evidence (plan item R2): allow settling above
-    /// 60 frames per second on high-refresh displays. Off by default, so every clock
-    /// keeps today's 60 frames per second cap.
+    /// The global default of <see cref="PageTurnView.PreferHighRefreshRate"/> for views
+    /// that do not set it, read when a view first reads the property. Gated on device
+    /// evidence (plan item R2): off, so every view keeps a 60 frames per second cap
+    /// unless the app opts in per view.
     /// </summary>
     internal static bool HighRefreshRateByDefault { get; set; }
 
     private readonly object _gate = new();
     private Session? _session;
     private bool _disposed;
+    private int _maximumFramesPerSecond;
 
     protected FrameClock(int maximumFramesPerSecond)
     {
-        MaximumFramesPerSecond = maximumFramesPerSecond;
+        _maximumFramesPerSecond = maximumFramesPerSecond;
     }
 
     public abstract string Name { get; }
 
-    /// <summary>The cap applied to display frames; 0 or less disables pacing.</summary>
-    public int MaximumFramesPerSecond { get; }
+    /// <summary>
+    /// The cap applied to display frames of the next run; 0 or less disables pacing.
+    /// A running run keeps the cap it started with (see <see cref="ActiveMaximumFramesPerSecond"/>).
+    /// Ignored when <see cref="IsDisplayPaced"/> is <see langword="false"/>.
+    /// </summary>
+    public int MaximumFramesPerSecond
+    {
+        get
+        {
+            lock (_gate) return _maximumFramesPerSecond;
+        }
+        set
+        {
+            if (!IsDisplayPaced) return;
+            lock (_gate) _maximumFramesPerSecond = value;
+        }
+    }
+
+    /// <summary>The cap of the active run, or <see langword="null"/> when no run is active.</summary>
+    internal int? ActiveMaximumFramesPerSecond
+    {
+        get
+        {
+            lock (_gate) return _session?.MaximumFramesPerSecond;
+        }
+    }
+
+    /// <summary>
+    /// Whether frames come from the display, so <see cref="MaximumFramesPerSecond"/>
+    /// applies. The dispatcher timer is not display-paced.
+    /// </summary>
+    protected virtual bool IsDisplayPaced => true;
 
     public bool IsRunning
     {
@@ -103,8 +142,11 @@ internal abstract class FrameClock : IFrameClock
         }
     }
 
-    internal static int MaximumFramesPerSecondForDefaults =>
-        HighRefreshRateByDefault ? HighRefreshMaximumFramesPerSecond : DefaultMaximumFramesPerSecond;
+    internal static int MaximumFramesPerSecondForDefaults => MaximumFramesPerSecondFor(HighRefreshRateByDefault);
+
+    /// <summary>The cap for a view's preference: 120 when high refresh rates are preferred, else 60.</summary>
+    internal static int MaximumFramesPerSecondFor(bool preferHighRefreshRate) =>
+        preferHighRefreshRate ? HighRefreshMaximumFramesPerSecond : DefaultMaximumFramesPerSecond;
 
     /// <summary>
     /// Creates the clock a view uses on this platform. Falls back to the dispatcher
@@ -135,7 +177,7 @@ internal abstract class FrameClock : IFrameClock
         lock (_gate)
         {
             if (_disposed || _session is not null) return false;
-            session = new Session(onFrame, MaximumFramesPerSecond);
+            session = new Session(onFrame, _maximumFramesPerSecond);
             _session = session;
         }
 
@@ -172,6 +214,9 @@ internal abstract class FrameClock : IFrameClock
         if (session is not null) End(session);
         OnDisposed();
     }
+
+    /// <summary>The cap <paramref name="session"/> started with.</summary>
+    protected static int MaximumFramesPerSecondOf(object session) => ((Session)session).MaximumFramesPerSecond;
 
     /// <summary>Whether <paramref name="session"/> is the active run.</summary>
     protected bool IsCurrent(object session)
@@ -240,6 +285,8 @@ internal abstract class FrameClock : IFrameClock
     private sealed class Session(Func<bool> onFrame, int maximumFramesPerSecond)
     {
         public Func<bool> OnFrame { get; } = onFrame;
+
+        public int MaximumFramesPerSecond { get; } = maximumFramesPerSecond;
 
         public FramePacer Pacer = new(maximumFramesPerSecond);
     }
@@ -320,6 +367,9 @@ internal sealed class DispatcherFrameClock : FrameClock
     }
 
     public override string Name => "dispatcher-timer";
+
+    // A 16 ms timer, not paced to the display: a frame-rate cap does not apply.
+    protected override bool IsDisplayPaced => false;
 
     protected override void Begin(object session) =>
         _dispatcher.StartTimer(Interval, () => OnFrame(session, frameTimestamp: null));

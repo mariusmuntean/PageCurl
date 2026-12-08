@@ -19,6 +19,9 @@
             </array>
         </dict>
     </dict>
+    <!-- Lets the Benchmark scene's 120 Hz switch (PageTurnView.PreferHighRefreshRate) reach 120 Hz on ProMotion iPhones. -->
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true />
     <key>LSRequiresIPhoneOS</key>
     <true />
     <key>UIDeviceFamily</key>

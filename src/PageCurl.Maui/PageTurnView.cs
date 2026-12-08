@@ -210,6 +210,14 @@ public sealed class PageTurnView : SKGLView
             && Enum.IsDefined(quality),
         propertyChanged: OnLightingQualityChanged);
 
+    /// <summary>Identifies the <see cref="PreferHighRefreshRate"/> bindable property.</summary>
+    public static readonly BindableProperty PreferHighRefreshRateProperty = BindableProperty.Create(
+        nameof(PreferHighRefreshRate),
+        typeof(bool),
+        typeof(PageTurnView),
+        false,
+        defaultValueCreator: static _ => FrameClock.HighRefreshRateByDefault);
+
     private readonly PageCurlOptions _options;
     private readonly PageCurlRenderer _renderer;
     private PageSoftwareRenderer? _softwareRenderer;
@@ -417,6 +425,37 @@ public sealed class PageTurnView : SKGLView
     {
         get => (PageLightingQuality)GetValue(LightingQualityProperty);
         set => SetValue(LightingQualityProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether turn and settle animations may run above 60 frames per
+    /// second. <see langword="false"/> (the default) caps them at 60.
+    /// <see langword="true"/> lets them follow the screen's refresh rate up to 120
+    /// frames per second; 60 Hz screens are unaffected.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Higher frame rates look smoother but use more battery and run the GPU
+    /// warmer while pages move. The view draws frames only while a page turns or
+    /// settles; an idle view draws nothing whatever this is set to.
+    /// </para>
+    /// <para>
+    /// On iPhone, iOS keeps apps at 60 Hz unless the app's <c>Info.plist</c> sets
+    /// <c>CADisableMinimumFrameDurationOnPhone</c> to <c>true</c>; without that key
+    /// this property has no effect there. iPad and Mac do not need the key. On
+    /// Android, frames follow the display's current refresh rate; the view does
+    /// not ask the system to change it. iOS and Android may still lower the rate,
+    /// for example in Low Power Mode.
+    /// </para>
+    /// <para>
+    /// A change applies from the next turn or settle animation, without recreating
+    /// the view; an animation already running keeps its rate.
+    /// </para>
+    /// </remarks>
+    public bool PreferHighRefreshRate
+    {
+        get => (bool)GetValue(PreferHighRefreshRateProperty);
+        set => SetValue(PreferHighRefreshRateProperty, value);
     }
 
     /// <summary>
@@ -808,6 +847,9 @@ public sealed class PageTurnView : SKGLView
         var previousTimestamp = timestampProvider();
         // End any run this view no longer tracks before starting the new one.
         clock.Stop();
+        // Read on every start, so a PreferHighRefreshRate change applies to the
+        // next animation on the same clock.
+        clock.MaximumFramesPerSecond = FrameClock.MaximumFramesPerSecondFor(PreferHighRefreshRate);
         var started = clock.Start(() =>
         {
             if (_handlerDisconnected || Handler is null || generation != _animationGeneration)

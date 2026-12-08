@@ -78,6 +78,7 @@ public partial class MainPage : ContentPage
     private PageRenderBackend _benchmarkBackend;
     private PageGpuApi _benchmarkGpuApi;
     private PageLightingQuality _benchmarkLighting;
+    private bool _benchmarkHighRefresh;
 
     // The Peel scene (plan item D4): a sticky note pinned at its top-left
     // corner, so a drag from any free edge peels it around a cone to reveal
@@ -169,7 +170,8 @@ public partial class MainPage : ContentPage
     // page and prints the report.
     // PAGECURL_DEMO_SCENE=Benchmark opens the Benchmark scene instead and
     // applies PAGECURL_DEMO_MESH, PAGECURL_DEMO_BACKEND, PAGECURL_DEMO_GPU_API
-    // and PAGECURL_DEMO_LIGHTING to its pickers (plan item D3); the scripted
+    // and PAGECURL_DEMO_LIGHTING to its pickers (plan item D3) and
+    // PAGECURL_DEMO_HIGH_REFRESH=true to its 120 Hz switch (plan item R2); the scripted
     // turns then run there.
     private void ApplyLaunchEnvironment()
     {
@@ -212,6 +214,8 @@ public partial class MainPage : ContentPage
         SelectLaunchValue(BenchmarkBackendPicker, BackendValues, "PAGECURL_DEMO_BACKEND");
         if (PerformanceMonitor.MetalAvailable) SelectLaunchValue(BenchmarkGpuApiPicker, GpuApiValues, "PAGECURL_DEMO_GPU_API");
         SelectLaunchValue(BenchmarkLightingPicker, LightingValues, "PAGECURL_DEMO_LIGHTING");
+        if (bool.TryParse(Environment.GetEnvironmentVariable("PAGECURL_DEMO_HIGH_REFRESH"), out var highRefresh))
+            BenchmarkHighRefreshSwitch.IsToggled = highRefresh;
         SelectScene(ShowcaseScene.Benchmark);
         if (int.TryParse(Environment.GetEnvironmentVariable("PAGECURL_DEMO_SCRIPTED_TURNS"), NumberStyles.None, CultureInfo.InvariantCulture, out var turns)
             && turns > 0)
@@ -944,6 +948,16 @@ public partial class MainPage : ContentPage
         _performance.Reset();
     }
 
+    // Plan item R2: the public 120 Hz opt-in. It applies from the next turn on
+    // the same renderer, so the view is not replaced.
+    private void OnBenchmarkHighRefreshToggled(object? sender, ToggledEventArgs e)
+    {
+        _benchmarkHighRefresh = e.Value;
+        if (_benchmarkView is null) return;
+        _benchmarkView.PreferHighRefreshRate = _benchmarkHighRefresh;
+        _performance.Reset();
+    }
+
     private PageTurnView EnsureBenchmarkView()
     {
         if (_benchmarkView is not null) return _benchmarkView;
@@ -959,6 +973,7 @@ public partial class MainPage : ContentPage
             RenderBackend = _benchmarkBackend,
             GpuApi = _benchmarkGpuApi,
             LightingQuality = _benchmarkLighting,
+            PreferHighRefreshRate = _benchmarkHighRefresh,
         };
         if (Application.Current?.Resources is { } resources
             && resources.TryGetValue("StageLight", out var light) && light is Color lightColor
@@ -1033,6 +1048,7 @@ public partial class MainPage : ContentPage
         BenchmarkBackendPicker.IsEnabled = enabled;
         BenchmarkGpuApiPicker.IsEnabled = enabled;
         BenchmarkLightingPicker.IsEnabled = enabled;
+        BenchmarkHighRefreshSwitch.IsEnabled = enabled;
     }
 
     // PAGECURL_DEMO_SCRIPTED_TURNS: once the first page has painted and the

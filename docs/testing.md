@@ -77,7 +77,7 @@ and the neutral dispatcher fallback: the defaults are the display clock with
 a 60 fps cap and the 16 ms timer on the neutral target; the pacer keeps every
 frame of a jittered 60 Hz display, caps 75 to 240 Hz displays at 60 fps
 without skipping more than one extra vsync in a row, allows 120 fps only when
-enabled, drops repeated timestamps and does not burst after a stall; a run
+enabled (a 60 Hz display still gets every frame, a 90 Hz one 90), drops repeated timestamps and does not burst after a stall; a run
 ends when the view's callback returns false, on `Stop` (stale native frames
 are ignored and end their source) and on `Dispose`; a callback can stop and
 restart the clock; `Stop` from another thread during a frame neither blocks
@@ -87,7 +87,13 @@ creates no clock, programmatic and gesture turns settle on one clock that
 stops when idle, cancelling stops it at once, handler teardown stops and
 disposes it (a queued native frame cannot advance the controller) and a
 reconnected view creates a new one, and the dispatcher fallback's timer stops
-on its next tick after teardown.
+on its next tick after teardown. `PreferHighRefreshRate` checks require it to
+default to `false` (falling back to the internal global default, which an
+explicit `false` overrides), set a 60 or 120 fps cap on the next run of the
+same clock (programmatic and released-drag settles), leave a running settle at
+its starting cap, start nothing on an idle view, and deliver 60 rather than 30
+frames over 60 frames of a 120 Hz display; the dispatcher timer ignores the
+cap. `PublicApiTests` checks it is a public read-write bindable `bool`.
 Tessellation checks require `PageMeshTessellation.Auto` to resolve to the
 grid for `PageTurnView`, `PageCurlView` and `PageSpreadView` (the shipped
 default until G4's device gate), reject undefined values, and leave `Build`
@@ -299,14 +305,16 @@ resolved default) and label adaptive meshes distinctly.
 The Benchmark scene (plan item D3, under 0.5 s here) must create its own
 renderer only when first opened, show it alone with the overlay on (the
 overlay switch stays off) and fit its rail button. Its mesh, drawing,
-graphics view and lighting pickers must change only that renderer and leave
-the Single, Spread and Content renderers at `Auto`; a mesh change must replace the
+graphics view and lighting pickers and its labelled "120 Hz" switch (off by
+default, overlay "Frame cap: 60 fps requested"; on sets `PreferHighRefreshRate`
+on the same renderer and the overlay shows 120) must change only that renderer
+and leave the Single, Spread and Content renderers at `Auto` and 60 fps; a mesh change must replace the
 renderer with one built for that mesh, carrying the other settings and page,
 releasing the old view's handler and keeping caller images; under
 `PAGECURL_FIXTURE_USE_PAGECURL=1` the old PageCurl handler must also hold no
 surface and leave its container empty. Its "Turn 20
 pages" must complete 20 turns (with reduced motion) through the shared
-command path on its renderer, with the pickers disabled during the run.
+command path on its renderer, with the pickers and switch disabled during the run.
 Leaving the scene must hide its renderer and the overlay.
 `PAGECURL_DEMO_SCENE=Benchmark` must apply the launch variables below to the
 scene's pickers, not to the other scenes.
@@ -415,10 +423,12 @@ earlier text-only page 7 scored 0.72 against 0.90 and would fail. Single and
 Benchmark must then show that image as page 07 after six Next commands.
 
 Frame clock probes (plan item R2) settle a turn on the GL view with the
-display link, the dispatcher timer and the gated 120 Hz setting. Each must
-create no clock while idle, use a `CADisplayLink` asking for at most 60 (or
-120) fps, and leave no link or tick 150 ms after the turn settles. A teardown
-mid-settle must dispose the clock and invalidate the link. Tick intervals are
+display link, the dispatcher timer and `PreferHighRefreshRate = true`. Each
+must create no clock while idle, use a `CADisplayLink` asking for at most 60
+(or 120) fps, and leave no link or tick 150 ms after the turn settles. A
+teardown mid-settle must dispose the clock and invalidate the link. Toggling
+`PreferHighRefreshRate` off, on and off between turns of one view must give
+link ranges of 60/60/60, 80/120/120 and 60/60/60 on the same clock. Tick intervals are
 logged as `PERF_R2` for reference, not asserted.
 
 Snapshot capture probes (plan item R3) compare the single-pass Apple
@@ -643,7 +653,8 @@ the first page and prints the overlay and run report to standard output
 (`PAGECURL_DEMO_RUN ...`). `PAGECURL_DEMO_SCENE=Benchmark` opens the
 Benchmark scene instead and applies `PAGECURL_DEMO_MESH=Auto|Grid|Adaptive`,
 `PAGECURL_DEMO_BACKEND=Auto|Gpu|Software`, `PAGECURL_DEMO_GPU_API` and
-`PAGECURL_DEMO_LIGHTING=Auto|Vertex|Shader` to that scene's renderer only;
+`PAGECURL_DEMO_LIGHTING=Auto|Vertex|Shader` and
+`PAGECURL_DEMO_HIGH_REFRESH=true|false` to that scene's renderer only;
 the scripted turns then run there.
 
 The iOS smoke records drags and extracts an active-gesture frame to expose

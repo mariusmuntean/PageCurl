@@ -218,3 +218,52 @@ Release demo, Single scene, performance overlay on. On a ProMotion iPhone, a
 
 If step 3 passes on both platforms, flip `HighRefreshRateByDefault` to
 `true` and document the Info.plist key as required for iPhone apps.
+
+## Addendum (2026-12-07): public opt-in `PreferHighRefreshRate`
+
+Implementation: `cd56e50`, on top of `92a8ab4`. The 120 fps cap is now a
+public, per-view opt-in, `PageTurnView.PreferHighRefreshRate` (bindable
+`bool`, default `false`). The view sets its clock's cap from the property each
+time a run starts, so a change applies from the next turn or settle on the
+same view and clock; a running settle keeps its cap; the dispatcher timer
+ignores it. `FrameClock.HighRefreshRateByDefault` stays `false` and is now the
+property's default for views that do not set it, so the gate is unchanged:
+nothing above 60 fps ships unless an app opts in. The demo's Benchmark scene
+has a "120 Hz" switch (also `PAGECURL_DEMO_HIGH_REFRESH=true`), its overlay
+shows "Frame cap: N fps requested, M active (K Hz screen)", and the demo's iOS
+Info.plist now declares `CADisableMinimumFrameDurationOnPhone`. For the device
+check above, step 3 needs no code change: turn the switch on.
+
+Evidence on the Mac described above, Xcode 27.0 through `DEVELOPER_DIR`:
+
+- `dotnet run --project tests/PageCurl.Core.Tests/PageCurl.Core.Tests.csproj -c Release` — 17 groups pass
+- `dotnet build src/PageCurl.Maui/PageCurl.Maui.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0` — 0 warnings, 0 errors
+- `dotnet run --project tests/PageCurl.Maui.Tests/PageCurl.Maui.Tests.csproj -c Release -f net10.0 -p:TargetFrameworks=net10.0` —
+  13 groups pass, goldens unchanged (31 grid, 23 adaptive, 31 software,
+  62 lighting). New checks in `FrameClockTests` and `PublicApiTests`; removing
+  the view's cap assignment fails them ("Expected 120, but was 60").
+- `bash tools/test-package-consumer.sh` — pass
+- `dotnet pack` Core and MAUI (`net10.0`, Android, iOS, Mac Catalyst) — pass,
+  package validation against 0.1.2 with no suppressions (only the documented
+  informational WinUI reference messages)
+- Demo `net10.0-ios` Release (`iossimulator-arm64`) and `net10.0-android`
+  Release — 0 warnings, 0 errors; the built iOS app's Info.plist has the key
+- `bash tools/build-docs.sh` — pass, 0 warnings
+- Native fixture (Release, `tools/run-native-fixture.py`), two runs of
+  `cd56e50`: 157 `PASS`, then exit 1 on `SnapshotCaptureTests`
+  ("red {100, 100}: single pass differs by 6"), which stops the run before the
+  render-backend, Metal, lighting and reader suites. The base `92a8ab4`, built
+  and run the same way, fails identically (156 `PASS`, the one fewer being the
+  new R2 check), so the failure predates this change and is not classified
+  further here. A local copy of `cd56e50` with only the snapshot-capture suite
+  removed from `FixturePage` ran every remaining suite: 182 `PASS` and
+  `PASS all native suites` (the known reader accessibility failure did not
+  occur in that run). R2 lines in all three runs: the three settle probes,
+  teardown, and the new check that toggling the property off, on and off
+  gives link ranges 60/60/60, 80/120/120 and 60/60/60 on one clock. `PERF_R2`
+  with the property on: 64 to 66 ticks at 8.36 to 8.63 ms mean per settle,
+  against 33 to 34 at 16.5 to 16.9 ms with it off.
+
+Not run: devices of any kind, the iOS simulator, Windows, and the
+`pagecurl-showcase-checks` real-input replay (no computer-control tool in
+this session).

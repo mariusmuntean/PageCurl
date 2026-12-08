@@ -166,6 +166,13 @@
                                     <Label Text="LIGHTING" Style="{StaticResource Eyebrow}" />
                                     <Picker x:Name="BenchmarkLightingPicker" SelectedIndexChanged="OnBenchmarkLightingChanged" SemanticProperties.Description="Choose how turning pages are lit" />
                                 </VerticalStackLayout>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <VerticalStackLayout Spacing="1">
+                                        <Label Text="120 Hz" FontAttributes="Bold" FontSize="13" />
+                                        <Label Text="Turn pages at up to 120 frames per second on screens that support it. Uses more battery." Style="{StaticResource QuietText}" />
+                                    </VerticalStackLayout>
+                                    <Switch x:Name="BenchmarkHighRefreshSwitch" Grid.Column="1" Toggled="OnBenchmarkHighRefreshToggled" SemanticProperties.Description="Allow page turns at up to 120 frames per second" />
+                                </Grid>
                                 <Button x:Name="BenchmarkRunButton" Text="Turn 20 pages" Style="{StaticResource QuietButton}" Clicked="OnScriptedTurnsClicked" SemanticProperties.Description="Run twenty programmatic page turns and report frame times" />
                                 <Label Text="Change one setting at a time and run 20 turns to compare the numbers." Style="{StaticResource QuietText}" />
                             </VerticalStackLayout>

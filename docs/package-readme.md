@@ -28,7 +28,9 @@ builder.UseMauiApp<App>().UseSkiaSharp();
 Version 0.2.0 adds opt-in rendering choices: call `UsePageCurl()` after
 `UseSkiaSharp()` for a CPU fallback and Metal on iOS and Mac Catalyst
 (`PageTurnView.RenderBackend`, `GpuApi`), and choose adaptive meshes
-(`PageCurlOptions.Tessellation`) or shader lighting (`LightingQuality`).
+(`PageCurlOptions.Tessellation`), shader lighting (`LightingQuality`) or turns
+at up to 120 fps (`PreferHighRefreshRate`; iPhone apps also need
+`CADisableMinimumFrameDurationOnPhone` in Info.plist).
 Defaults draw as in 0.1.2; see the
 [release notes](https://github.com/mariusmuntean/PageCurl/blob/master/docs/releases/0.2.0.md).
 

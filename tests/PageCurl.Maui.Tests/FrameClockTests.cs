@@ -24,6 +24,7 @@ internal static class FrameClockTests
         Defaults_keep_a_sixty_frame_cap_and_the_neutral_dispatcher_timer();
         Pacer_caps_display_frames_and_stays_on_vsync();
         Pacer_allows_high_refresh_only_when_enabled();
+        Dispatcher_fallback_ignores_the_frame_rate_cap();
         Pacer_does_not_burst_after_a_stall_or_repeat_a_vsync();
         Clock_runs_until_the_frame_callback_returns_false();
         Stop_ends_the_run_and_ignores_stale_native_frames();
@@ -42,6 +43,9 @@ internal static class FrameClockTests
             Programmatic_and_gesture_turns_share_one_clock_that_stops_when_idle();
             Handler_teardown_stops_and_disposes_the_frame_clock();
             Cancelling_a_settle_stops_the_clock_at_once();
+            Prefer_high_refresh_rate_is_off_by_default_and_follows_the_global_default();
+            Prefer_high_refresh_rate_sets_the_cap_of_the_next_run_on_the_same_clock();
+            Prefer_high_refresh_rate_doubles_delivered_frames_only_on_a_fast_display();
         }
         finally
         {
@@ -121,6 +125,13 @@ internal static class FrameClockTests
             "A 120 fps cap was exceeded on a 144 Hz display.");
         TestAssert.Equal(288, Deliveries(144, maximumFramesPerSecond: 0, seconds: 2, out _, out _));
 
+        // A 60 Hz screen is unaffected by the higher cap: every vsync, no more.
+        TestAssert.Equal(120, Deliveries(60, maximumFramesPerSecond: 120, seconds: 2, out _, out _));
+        TestAssert.Equal(120, Deliveries(60, maximumFramesPerSecond: 60, seconds: 2, out _, out _));
+        TestAssert.Equal(180, Deliveries(90, maximumFramesPerSecond: 120, seconds: 2, out _, out _));
+        TestAssert.Equal(60, FrameClock.MaximumFramesPerSecondFor(false));
+        TestAssert.Equal(120, FrameClock.MaximumFramesPerSecondFor(true));
+
         var previous = FrameClock.HighRefreshRateByDefault;
         FrameClock.HighRefreshRateByDefault = true;
         try
@@ -130,6 +141,131 @@ internal static class FrameClockTests
         finally
         {
             FrameClock.HighRefreshRateByDefault = previous;
+        }
+    }
+
+    private static void Dispatcher_fallback_ignores_the_frame_rate_cap()
+    {
+        var dispatcher = new ManualDispatcher();
+        using var clock = new DispatcherFrameClock(dispatcher);
+        TestAssert.Equal(0, clock.MaximumFramesPerSecond);
+        clock.MaximumFramesPerSecond = FrameClock.HighRefreshMaximumFramesPerSecond;
+        TestAssert.Equal(0, clock.MaximumFramesPerSecond);
+        TestAssert.True(clock.Start(() => true));
+        TestAssert.Equal(TimeSpan.FromMilliseconds(16), dispatcher.Timer!.Interval);
+        TestAssert.Equal(0, clock.ActiveMaximumFramesPerSecond!.Value);
+        clock.Stop();
+        TestAssert.Null(clock.ActiveMaximumFramesPerSecond);
+    }
+
+    private static void Prefer_high_refresh_rate_is_off_by_default_and_follows_the_global_default()
+    {
+        TestAssert.False(new PageTurnView().PreferHighRefreshRate, "PreferHighRefreshRate is on by default.");
+        TestAssert.False((bool)PageTurnView.PreferHighRefreshRateProperty.DefaultValue);
+
+        var previous = FrameClock.HighRefreshRateByDefault;
+        FrameClock.HighRefreshRateByDefault = true;
+        try
+        {
+            TestAssert.True(new PageTurnView().PreferHighRefreshRate, "A view ignored the global default.");
+            var optedOut = new PageTurnView { PreferHighRefreshRate = false };
+            TestAssert.False(optedOut.PreferHighRefreshRate, "An explicit false lost to the global default.");
+        }
+        finally
+        {
+            FrameClock.HighRefreshRateByDefault = previous;
+        }
+
+        TestAssert.False(new PageTurnView().PreferHighRefreshRate);
+    }
+
+    private static void Prefer_high_refresh_rate_sets_the_cap_of_the_next_run_on_the_same_clock()
+    {
+        var clocks = new List<ManualFrameClock>();
+        var view = CreateView(_ =>
+        {
+            var created = new ManualFrameClock();
+            clocks.Add(created);
+            return created;
+        }, out var timestamp);
+        try
+        {
+            // Default: a 60 frames per second cap.
+            TestAssert.True(view.TryTurn(PageTurnDirection.Forward, new(400, 500)));
+            var clock = clocks.Single();
+            TestAssert.Equal(60, clock.ActiveMaximumFramesPerSecond!.Value);
+            SettleWithClock(view, clock, timestamp);
+
+            // Opting in on an idle view starts nothing and paints nothing.
+            var runs = clock.Runs.Count;
+            view.PreferHighRefreshRate = true;
+            TestAssert.False(clock.IsRunning, "Changing PreferHighRefreshRate started the frame clock.");
+            TestAssert.Equal(runs, clock.Runs.Count);
+            TestAssert.Equal(PageTurnState.Idle, view.Controller.Snapshot.State);
+
+            // The next turn runs at up to 120 on the same clock, without a new view or clock.
+            TestAssert.True(view.TryTurn(PageTurnDirection.Backward, new(400, 500)));
+            TestAssert.Equal(1, clocks.Count);
+            TestAssert.Equal(120, clock.ActiveMaximumFramesPerSecond!.Value);
+
+            // A change during a settle applies from the next animation.
+            view.PreferHighRefreshRate = false;
+            TestAssert.Equal(120, clock.ActiveMaximumFramesPerSecond!.Value);
+            SettleWithClock(view, clock, timestamp);
+            TestAssert.Null(clock.ActiveMaximumFramesPerSecond);
+            TestAssert.True(view.TryTurn(PageTurnDirection.Forward, new(400, 500)));
+            TestAssert.Equal(60, clock.ActiveMaximumFramesPerSecond!.Value);
+            SettleWithClock(view, clock, timestamp);
+
+            // A released drag settles through the same path and honors the setting.
+            view.PreferHighRefreshRate = true;
+            TestAssert.True(view.TryBeginInteraction(new(390, 250), new(400, 500), view.LockedAnchor));
+            view.UpdateInteraction(new(200, 250));
+            TestAssert.False(clock.IsRunning, "Dragging started the frame clock.");
+            view.EndInteraction(cancelled: false);
+            TestAssert.Equal(120, clock.ActiveMaximumFramesPerSecond!.Value);
+            SettleWithClock(view, clock, timestamp);
+            TestAssert.Equal(1, clocks.Count);
+        }
+        finally
+        {
+            view.Handler = null;
+        }
+    }
+
+    private static void Prefer_high_refresh_rate_doubles_delivered_frames_only_on_a_fast_display()
+    {
+        // The manual clock reports 120 Hz display timestamps; count the frames the
+        // view receives over the same 60 display frames with each setting.
+        foreach (var (prefer, expected) in new[] { (false, 30), (true, 60) })
+        {
+            ManualFrameClock? clock = null;
+            var frames = 0;
+            var view = CreateView(_ => clock = new ManualFrameClock { UseDisplayTimestamps = true }, out var timestamp);
+            view.PreferHighRefreshRate = prefer;
+            view.AnimationTimestampProvider = () =>
+            {
+                frames++;
+                return timestamp.Value;
+            };
+            try
+            {
+                TestAssert.True(view.TryTurn(PageTurnDirection.Forward, new(400, 500)));
+                frames = 0;
+                for (var vsync = 0; vsync < 60 && clock!.IsRunning; vsync++)
+                {
+                    // Tiny steps keep the settle running for all 60 display frames.
+                    timestamp.Value += Frequency / 10_000;
+                    clock.Fire();
+                }
+
+                TestAssert.True(clock!.IsRunning, "The probe settle finished early.");
+                TestAssert.Equal(expected, frames);
+            }
+            finally
+            {
+                view.Handler = null;
+            }
         }
     }
 

@@ -130,8 +130,12 @@ work is marshalled to the UI thread, and the view's frame callback runs
 outside the lock so completion handlers may stop or start runs. Display frames
 pass through `FramePacer`, which keeps delivered frames on vsync and caps
 their average rate (every other frame at 120 Hz, two of three at 90 Hz) and
-does not burst after a stall. The cap is 60 frames per second, today's rate;
-120 is behind the internal switch `FrameClock.HighRefreshRateByDefault`
+does not burst after a stall. The cap is 60 frames per second, today's rate,
+or 120 for a view with the public opt-in `PageTurnView.PreferHighRefreshRate`.
+The view sets the clock's cap from that property each time a run starts, so a
+change applies from the next animation on the same clock; a run keeps the cap
+it started with, and the dispatcher timer ignores the cap. The property's
+default comes from the internal `FrameClock.HighRefreshRateByDefault`
 (false) until device evidence (R2's Gate). Physics are unchanged: each tick
 samples `AnimationTimestampProvider` and passes the elapsed time to
 `PageTurnController.Tick`, as the timer did.

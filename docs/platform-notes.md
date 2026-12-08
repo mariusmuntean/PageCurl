@@ -71,14 +71,30 @@ GPUs and Windows is not measured, so `Auto` keeps per-vertex shading.
 Turns settle on a display-synchronized clock: `CADisplayLink` on iOS and Mac
 Catalyst, `Choreographer` on Android and `CompositionTarget.Rendering` on
 Windows, created per turn and released when the turn settles or the handler
-disconnects. The library caps settling at 60 frames per second on every
-platform, as the previous 16 ms timer did. Settling above 60 on ProMotion and
-other high-refresh displays is implemented but off until device verification.
-When it is enabled, an iPhone app must also declare
-`CADisableMinimumFrameDurationOnPhone` (Boolean, `true`) in its Info.plist;
-without the key iOS limits the app's display links to 60 Hz. iPad and Mac
-need no key. The key changes the app's whole frame-rate policy, so add it only
-when the app is ready to render at 120 Hz.
+disconnects. By default the library caps settling at 60 frames per second on
+every platform, as the previous 16 ms timer did. An app opts a view in to
+higher rates with `PageTurnView.PreferHighRefreshRate = true` (for the
+wrappers, on `PageCurlView.Renderer` or `PageSpreadView.Overlay`): turns then
+follow the screen's refresh rate up to 120 frames per second, at the cost of
+more battery and GPU time while pages move. 60 Hz screens are unaffected and
+an idle view draws nothing either way. A change applies from the next turn or
+settle animation on the same view; one already running keeps its rate. The
+shipped default stays off until device verification (plan item R2's gate).
+
+- **iOS and Mac Catalyst.** The display link asks for 80 to 120 fps
+  (`PreferredFrameRateRange`, preferred 120) instead of a fixed 60. An iPhone
+  app must also declare `CADisableMinimumFrameDurationOnPhone` (Boolean,
+  `true`) in its Info.plist; without the key iOS limits the app's display
+  links to 60 Hz and the property has no effect. iPad and Mac need no key. The
+  key changes the app's whole frame-rate policy, so add it only when the app
+  is ready to render at 120 Hz. Low Power Mode and thermal limits can still
+  lower the rate.
+- **Android.** `Choreographer` delivers frames at the display's current
+  refresh rate and the pacer caps them at 120. The view does not request a
+  display mode or frame-rate change, so a device whose screen is in a 60 Hz
+  mode stays at 60.
+- **Windows.** `CompositionTarget.Rendering` frames are capped at 120 the same
+  way; not yet run on a high-refresh Windows display.
 
 The iOS simulator can reject the first on-demand GL draw while its native
 window is still becoming active. `PageTurnView` schedules one generation-

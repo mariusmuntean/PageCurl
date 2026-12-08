@@ -7,7 +7,7 @@ namespace PageCurl.Maui;
 
 /// <summary>
 /// A <see cref="CADisplayLink"/> on the main run loop, one per run. The link asks
-/// for at most <see cref="FrameClock.MaximumFramesPerSecond"/> through
+/// for at most the run's <see cref="FrameClock.MaximumFramesPerSecond"/> through
 /// <see cref="CADisplayLink.PreferredFrameRateRange"/>; the shared pacer enforces
 /// the same cap if the system delivers more. iPhone apps also need
 /// <c>CADisableMinimumFrameDurationOnPhone</c> in Info.plist to go above 60.
@@ -46,7 +46,7 @@ internal sealed class DisplayLinkFrameClock : FrameClock
             if (!IsCurrent(session)) return;
             Invalidate();
             var link = CADisplayLink.Create(() => OnLinkFrame(session));
-            link.PreferredFrameRateRange = FrameRateRangeFor(MaximumFramesPerSecond);
+            link.PreferredFrameRateRange = FrameRateRangeFor(MaximumFramesPerSecondOf(session));
             link.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
             _link = link;
             _linkSession = session;

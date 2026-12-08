@@ -12,7 +12,8 @@ namespace PageCurl.Apple.Tests;
 /// Plan item R2 on Mac Catalyst: settling runs on a CADisplayLink capped at
 /// 60 frames per second, the link exists only while a turn settles, and handler
 /// teardown invalidates it. Tick intervals are recorded for the display link,
-/// the old dispatcher timer and (informational) the gated 120 Hz setting.
+/// the old dispatcher timer and (informational) the public 120 Hz opt-in,
+/// <see cref="PageTurnView.PreferHighRefreshRate"/>.
 /// </summary>
 internal static class FrameClockNativeTests
 {
@@ -27,18 +28,17 @@ internal static class FrameClockNativeTests
         results.Add(FormattableString.Invariant(
             $"PERF_R2 display_link: {display} dispatcher_timer: {timer} display_link_120: {high}"));
         await TeardownInvalidatesTheLinkAsync(window, results);
+        await PreferHighRefreshRateChangesTheNextLinkAsync(window, results);
     }
 
     private static async Task<TickStats> SettleAsync(Window window, bool useDisplayClock, bool highRefresh, List<string> results)
     {
         var previousDisplay = FrameClock.UseDisplayClockByDefault;
-        var previousHigh = FrameClock.HighRefreshRateByDefault;
         FrameClock.UseDisplayClockByDefault = useDisplayClock;
-        FrameClock.HighRefreshRateByDefault = highRefresh;
         using var front = CreatePage(SKColors.IndianRed);
         using var under = CreatePage(SKColors.SteelBlue);
         var ticks = new List<long>();
-        var view = new PageTurnView { FrontImage = front, UnderPageImage = under };
+        var view = new PageTurnView { FrontImage = front, UnderPageImage = under, PreferHighRefreshRate = highRefresh };
         var painted = 0;
         EventHandler<SKPaintGLSurfaceEventArgs> onPaint = (_, _) => painted++;
         view.PaintSurface += onPaint;
@@ -96,7 +96,6 @@ internal static class FrameClockNativeTests
         finally
         {
             FrameClock.UseDisplayClockByDefault = previousDisplay;
-            FrameClock.HighRefreshRateByDefault = previousHigh;
             view.PaintSurface -= onPaint;
             window.Page = new ContentPage();
             view.Handler?.DisconnectHandler();
@@ -140,6 +139,57 @@ internal static class FrameClockNativeTests
         finally
         {
             view.PaintSurface -= onPaint;
+        }
+    }
+
+    // The public opt-in applies to the next turn on the same view and clock:
+    // off by default (60/60/60), on (80/120/120), off again.
+    private static async Task PreferHighRefreshRateChangesTheNextLinkAsync(Window window, List<string> results)
+    {
+        using var front = CreatePage(SKColors.Goldenrod);
+        using var under = CreatePage(SKColors.SlateGray);
+        var view = new PageTurnView { FrontImage = front, UnderPageImage = under };
+        var painted = 0;
+        EventHandler<SKPaintGLSurfaceEventArgs> onPaint = (_, _) => painted++;
+        view.PaintSurface += onPaint;
+        var completed = 0;
+        view.PageTurnCompleted += (_, _) => completed++;
+        window.Page = new ContentPage { Content = view };
+        try
+        {
+            await WaitUntilAsync(() => painted > 0 && view.Width > 0);
+            Require(!view.PreferHighRefreshRate, "PreferHighRefreshRate is on by default.");
+            DisplayLinkFrameClock? first = null;
+            var steps = new (bool Prefer, PageTurnDirection Direction)[]
+            {
+                (false, PageTurnDirection.Forward), (true, PageTurnDirection.Backward), (false, PageTurnDirection.Forward),
+            };
+            foreach (var (prefer, direction) in steps)
+            {
+                view.PreferHighRefreshRate = prefer;
+                Require(view.Controller.Snapshot.State == PageTurnState.Idle && !(view.ActiveFrameClock?.IsRunning ?? false),
+                    "Changing PreferHighRefreshRate started a frame clock.");
+                var before = completed;
+                Require(view.TryTurn(direction), "The opt-in probe turn did not start.");
+                var clock = view.ActiveFrameClock as DisplayLinkFrameClock;
+                Require(clock?.ActiveLink is not null, "The opt-in probe did not run on a display link.");
+                first ??= clock;
+                Require(ReferenceEquals(first, clock), "Changing PreferHighRefreshRate replaced the frame clock.");
+                var range = clock!.ActiveLink!.PreferredFrameRateRange;
+                var expected = prefer ? (Minimum: 80f, Maximum: 120f) : (Minimum: 60f, Maximum: 60f);
+                Require(range.Minimum == expected.Minimum && range.Maximum == expected.Maximum && range.Preferred == expected.Maximum,
+                    $"PreferHighRefreshRate={prefer} asked for {range.Minimum}/{range.Maximum}/{range.Preferred} fps.");
+                await WaitUntilAsync(() => completed == before + 1);
+                Require(!clock.IsRunning && clock.ActiveLink is null, "The display link survived the settled opt-in turn.");
+            }
+
+            results.Add("PASS R2 PreferHighRefreshRate sets the display link range on the next turn without a new clock");
+        }
+        finally
+        {
+            view.PaintSurface -= onPaint;
+            window.Page = new ContentPage();
+            view.Handler?.DisconnectHandler();
         }
     }
 
