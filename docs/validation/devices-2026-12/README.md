@@ -15,7 +15,7 @@ shows against each Gate's written criterion; the maintainer decides.
 | Samsung Galaxy S24 | S6, G4 (edge, cone), R2 60 and 120 Hz, R7 (Single, Spread), D1 memory, lifecycle (part), accessibility labels recorded; gestures not verified |
 | Android emulator (R4 fallback only) | not yet run |
 | iPhone 12 | not yet run (default app installed; it was unlocked at 22:51) |
-| Mac (M1 Pro, Mac Catalyst) | not yet run |
+| Mac (M1 Pro, Mac Catalyst) | S6, R6/R5, R7, G4 in Single/Benchmark recorded (`f0c60fc`) |
 | Windows | out of scope (no device) |
 
 ## Build and method
@@ -538,12 +538,73 @@ the wrong node (the screen-sized container, so drags started outside the
 page). This says nothing about real touches; gesture checks on Android are
 not verified.
 
+## Mac (Mac Catalyst)
+
+The development Mac: Apple M1 Pro (10 CPUs), macOS 27.2.1 (26B131), built-in
+Liquid Retina XDR display (the overlay reported a 120 Hz screen; turns are
+capped at 60 by default), on AC power. Release build of `f0c60fc`:
+`dotnet build src/PageCurl.Demo/PageCurl.Demo.csproj -c Release -f net10.0-maccatalyst -p:RuntimeIdentifier=maccatalyst-arm64`
+(0 warnings). Each run starts the app binary with launch variables and reads
+its `PAGECURL_DEMO_RUN` line, so it runs in Single (or Benchmark) only;
+Spread has no launch variable and was not run on the Mac. Gate-deciding
+comparisons only. Load average (1 min) during the runs: 2.6 to 5.9; earlier
+in the day it was 40 to 110 (Spotlight and other work), so the runs waited
+for it to settle.
+
+| Run | Setting | Run time s | Frames | Paint avg ms | Paint worst ms | Max alloc B | Backend, mesh, lighting |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| S6 1 | default | 11.2 | 682 | 4.6 | 5.2 | 808 | GL (SKGLView), grid 64×64 auto, per vertex auto |
+| S6 2 | default | 11.2 | 685 | 4.5 | 5.1 | 808 | same |
+| S6 3 | default | 11.2 | 684 | 4.5 | 5.1 | 808 | same |
+| R6 1 | A OpenGL | 11.2 | 687 | 4.5 | 5.2 | 808 | GL (SKGLView) |
+| R6 2 | B Metal | 11.2 | 686 | 4.6 | 5.1 | 808 | Metal (SKMetalView) |
+| R6 3 | B Metal | 11.2 | 686 | 4.5 | 5.1 | 808 | Metal (SKMetalView) |
+| R6 4 | A OpenGL | 11.2 | 684 | 4.5 | 5.2 | 808 | GL (SKGLView) |
+| R6 5 | A OpenGL | 11.2 | 682 | 4.6 | 5.2 | 808 | GL (SKGLView) |
+| R6 6 | B Metal | 11.1 | 682 | 4.6 | 5.2 | 848 | Metal (SKMetalView) |
+| R7 1 | A off | 11.1 | 681 | 4.5 | 5.3 | 848 | per vertex, auto |
+| R7 2 | B on | 11.5 | 670 | 4.7 | 5.4 | 1,488 | shader (GPU) |
+| R7 3 | B on | 11.2 | 684 | 4.6 | 5.3 | 1,488 | shader (GPU) |
+| R7 4 | A off | 11.1 | 682 | 4.6 | 5.3 | 808 | per vertex, auto |
+| R7 5 | A off | 11.2 | 685 | 4.6 | 5.8 | 808 | per vertex, auto |
+| R7 6 | B on | 11.2 | 682 | 4.7 | 5.2 | 1,488 | shader (GPU) |
+| G4 1 | A grid | 11.2 | 684 | 4.6 | 5.2 | 848 | grid 64×64 (Benchmark) |
+| G4 2 | B adaptive | 11.2 | 685 | 0.3 | 4.8 | 608 | adaptive (strips and wedges), 1,080 of 2,376 vertices |
+| G4 3 | B adaptive | 11.1 | 682 | 0.3 | 5.2 | 608 | same |
+| G4 4 | A grid | 11.1 | 681 | 4.5 | 5.3 | 808 | grid 64×64 |
+| G4 5 | A grid | 11.1 | 684 | 4.5 | 5.3 | 808 | grid 64×64 |
+| G4 6 | B adaptive | 11.1 | 682 | 0.3 | 4.8 | 648 | adaptive |
+
+Launch variables: S6 `PAGECURL_DEMO_SCRIPTED_TURNS=20`; R6 adds
+`PAGECURL_DEMO_GPU_API=OpenGL` or `Metal` (the "Metal drawing" switch); R7
+adds `PAGECURL_DEMO_LIGHTING=Shader` for B (the "Lighting effects" switch);
+G4 uses `PAGECURL_DEMO_SCENE=Benchmark` with `PAGECURL_DEMO_MESH`.
+
+Medians and criteria:
+
+- **S6**: 11.2 s, 684 frames, 4.5 / 5.1 ms, 808 B, 25,344 of 26,112
+  vertices.
+- **R6 check 2 / R5 check 1**: OpenGL 11.2 s, 684 frames, 4.5 / 5.2 ms;
+  Metal 11.2 s, 686 frames, 4.6 / 5.1 ms (average +2%, worst −2%, more
+  frames): **within 5% on the Mac**, in Single only.
+- **R7**: off 682 frames, 4.6 / 5.3 ms; on 682 frames, 4.7 / 5.3 ms
+  (average +2%, worst 0%, same frames): **passes on the Mac** in Single.
+  Shader runs allocate up to 1,488 B per frame against 808 to 848 B.
+- **G4**: grid 684 frames, 4.5 / 5.3 ms; adaptive 682 frames, 0.3 / 4.8 ms
+  (average −93%, worst −9%, two fewer frames, 0.3%): adaptive is **no worse
+  on the Mac**. Pinned-corner runs need the Anchor picker and were not run
+  on the Mac.
+
+Not run on the Mac: Spread, D2's video after a cancelled turn (needs eyes),
+the native fixture (not gate-deciding here; its `SnapshotCaptureTests`
+failure on this Mac is environmental).
+
 ## Not run yet
 
 Everything not recorded above, in particular: on the iPhone 17 Pro,
 Instruments traces (dropped frames, idle frames, display link while idle,
 first-frame retry), five unbroken minutes at 120 Hz (Auto-Lock), and the
-lifecycle steps in Magazine and Book; the whole iPhone 12 (default build only: S6, G4, R7, scene sweep); the Mac;
+lifecycle steps in Magazine and Book; the whole iPhone 12 (default build only: S6, G4, R7, scene sweep); Spread on the Mac;
 the emulator R4 fallback check; Android gestures and TalkBack speech. Checks removed for time at the maintainer's
 request: R1 pre-upload comparison (`PreUploadTexturesByDefault` off) and R2
 old-timer comparison (`UseDisplayClockByDefault` off): not run (trimmed for
