@@ -165,9 +165,26 @@ public sealed class PageContentSnapshotter : IPageContentSnapshotter
         }
     }
 
+    /// <summary>
+    /// The three-pass renderer's format: UIKit's default for <paramref name="size"/>
+    /// (scale, opacity), pinned to the standard range. With the default
+    /// <c>Automatic</c> range, a display with EDR headroom above 1 makes UIKit
+    /// render a 16-bit float extended-sRGB image, and the sRGB redraw then turns
+    /// pure red into 249 instead of 255. The single pass draws into 8-bit sRGB.
+    /// </summary>
+    internal static UIGraphicsImageRendererFormat ThreePassFormat(CGSize size)
+    {
+        using var probe = new UIGraphicsImageRenderer(size);
+        using var defaults = (UIGraphicsImageRendererFormat)probe.Format;
+        var format = (UIGraphicsImageRendererFormat)defaults.Copy();
+        format.PreferredRange = UIGraphicsImageRendererFormatRange.Standard;
+        return format;
+    }
+
     private static SKImage CaptureThreePass(UIView nativeView, bool afterScreenUpdates, CancellationToken cancellationToken)
     {
-        using var renderer = new UIGraphicsImageRenderer(nativeView.Bounds.Size);
+        using var format = ThreePassFormat(nativeView.Bounds.Size);
+        using var renderer = new UIGraphicsImageRenderer(nativeView.Bounds.Size, format);
         using var nativeImage = renderer.CreateImage(_ =>
             nativeView.DrawViewHierarchy(nativeView.Bounds, afterScreenUpdates));
         cancellationToken.ThrowIfCancellationRequested();

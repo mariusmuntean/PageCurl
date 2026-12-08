@@ -432,11 +432,14 @@ teardown mid-settle must dispose the clock and invalidate the link. Toggling
 link ranges of 60/60/60, 80/120/120 and 60/60/60 on the same clock. Tick intervals are
 logged as `PERF_R2` for reference, not asserted.
 
-Snapshot capture probes (plan item R3) compare the single-pass Apple
-snapshot with the previous three-pass capture for solid, transparent,
-Display P3 and gradient-and-text content at whole and fractional sizes: sizes
-must match exactly, solid fills within one level and rich content within 16
-levels per channel. They also cancel a capture before and during its draw
+Snapshot capture probes (plan item R3) first check that the three-pass
+renderer's format uses UIKit's standard (8-bit sRGB) range at the display
+scale: with the automatic range, a display with EDR headroom above 1 renders
+a 16-bit float extended-sRGB image and pure red comes back as 249. They then
+compare the single-pass Apple snapshot with the previous three-pass capture
+for solid, transparent, Display P3 and gradient-and-text content at whole and
+fractional sizes: sizes must match exactly, solid fills within one level
+and rich content within 16 levels per channel. They also cancel a capture before and during its draw
 (no image, no retained buffer), check that the image owns its buffer until
 disposed and frees it then, and check the internal resolution cap and the
 opt-in renderer cap. Capture time and footprint for a 1170 by 1560 pixel

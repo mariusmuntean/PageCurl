@@ -31,6 +31,7 @@ internal static class SnapshotCaptureTests
         Require(singlePass && afterUpdates && !rendererCap, "R3 defaults changed.");
         try
         {
+            Three_pass_format_uses_the_standard_range(results);
             await Single_pass_matches_three_pass(window, results);
             await Cancellation_during_the_draw_is_unchanged(window, results);
             await Single_pass_image_owns_and_frees_its_pixels(window, results);
@@ -44,6 +45,24 @@ internal static class SnapshotCaptureTests
             PageContentSnapshotter.AfterScreenUpdatesByDefault = afterUpdates;
             PageContentSnapshotter.CapToRendererPixelSizeByDefault = rendererCap;
         }
+    }
+
+    /// <summary>
+    /// The three-pass renderer must render 8-bit sRGB: with UIKit's automatic
+    /// range, a display with EDR headroom gives a 16-bit float extended-sRGB
+    /// image whose conversion turns pure red into 249. Deterministic on any host.
+    /// </summary>
+    private static void Three_pass_format_uses_the_standard_range(List<string> results)
+    {
+        foreach (var size in new[] { new CGSize(100, 100), new CGSize(333.3333, 211.6667) })
+        {
+            using var format = PageContentSnapshotter.ThreePassFormat(size);
+            Require(format.PreferredRange == UIGraphicsImageRendererFormatRange.Standard,
+                $"three-pass format {size}: range {format.PreferredRange}, expected Standard.");
+            Require(format.Scale == PageContentSnapshotter.DisplayScale(size),
+                $"three-pass format {size}: scale {format.Scale}, display scale {PageContentSnapshotter.DisplayScale(size)}.");
+        }
+        results.Add("PASS three-pass snapshot format uses the standard (8-bit sRGB) range at the display scale");
     }
 
     private static async Task Single_pass_matches_three_pass(Window window, List<string> results)
