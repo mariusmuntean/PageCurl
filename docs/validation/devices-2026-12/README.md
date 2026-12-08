@@ -20,7 +20,10 @@ shows against each Gate's written criterion; the maintainer decides.
 
 ## Build and method
 
-- Source: `8b40445` (the evidence commits change documentation only).
+- Source: `8b40445` for the runs of 2026-12-07 (the evidence commits change
+  documentation only). Runs from 2026-12-08 use `f0c60fc` (adds the Android
+  disconnect fix and the public `PreferHighRefreshRate` with the demo's
+  "120 Hz" Benchmark switch); each section says which build it used.
 - iOS: `dotnet build src/PageCurl.Demo/PageCurl.Demo.csproj -c Release -f net10.0-ios -p:RuntimeIdentifier=ios-arm64`
   with `DEVELOPER_DIR=/Applications/Xcode-27.0.0.app/Contents/Developer`,
   .NET SDK 10.0.404; 0 warnings. Signed automatically with the team's
@@ -177,6 +180,15 @@ Any disconnect of a `PageTurnView` handler on Android therefore throws, not
 only the demo's mesh picker. Not fixed here (a fix is being made separately).
 Follow-up: once the fix is merged, re-check the Android mesh picker
 (Benchmark → Options → Mesh, Grid and Adaptive) on this phone.
+
+**Re-check at `f0c60fc`** (includes the fix `35ada6f`), 2026-12-08, same
+phone, Release APK built from `f0c60fc` (0 warnings): in Benchmark, Mesh set
+through the picker to Grid, Adaptive, Automatic, Adaptive and Grid in turn.
+The process id stayed the same, the overlay's mesh line followed each choice
+("grid 64×64", "adaptive (strips and wedges)", "grid 64×64, auto"), the
+backend stayed "GL (SKGLView)", Next then turned the page ("02 / 08, Turn
+complete"), and `adb logcat -b crash` was empty. **The crash is fixed on
+this phone.**
 
 Because of the crash, G4 on Android compares two builds instead of the
 picker: the default APK (grid) and a throwaway APK with
