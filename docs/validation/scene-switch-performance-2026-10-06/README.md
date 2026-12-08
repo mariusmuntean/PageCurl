@@ -100,6 +100,72 @@ failure can recur on a slow runner. Locally, the unrelated reader
 accessibility-traversal journey also failed in all seven runs on this Mac;
 CI passes it.
 
+## Follow-up: hosted timing failures at f0c60fc (2026-12-08)
+
+Four hosted attempts on `perf-and-samples` after the merge `f0c60fc`
+(disconnect fix `35ada6f` and `PreferHighRefreshRate` `cd56e50`; the later
+commits change only documentation) failed the native timing checks: run
+48055309559 attempt 1 "First open of Book exceeded the scene-switch budget:
+handler=83.3 dispatch=277.9", attempt 2 "Queued spread switch ... (40)", run
+48108233892 "Queued Single->Spread switch ... (80)" and run 48110030910
+"Queued spread switch ... (0)". The number in parentheses is the injected
+delay in ms before the queued click (0, 8, 16, 24, 40 or 80), not a budget.
+The budgets are unchanged: queue and handler below 150 ms, next dispatch and
+first paint below 250 ms; Book's first open, handler below 150 ms and dispatch
+below 250 ms.
+
+Finding: hosted runner noise, not a regression. No code or budget changed.
+
+- **Same failures before the merge.** On 2026-12-06 and 07, 11 of 46 hosted
+  attempts that reached the fixture failed a scene-switch timing or ordering
+  check. On
+  2026-12-07 four of seven did: `7d0dd1a` (24), `8edb1c0` attempt 1 (40), and
+  the last two commits before the merge, `8b40445` (Page back, 16) and
+  `92a8ab4` "First open of Book ... handler=80.4 dispatch=360.7", which were
+  not rerun. After the merge, four of five attempts failed; attempt 3 of run
+  48055309559 passed every native assertion with the merged code before the
+  job was cancelled at the iOS build.
+- **Distributions match on CI.** Across the hosted logs, the median queued
+  Spread->Single first paint is 55.8 ms before (76 samples, maximum 563.2 ms)
+  and 56.1 ms after (24 samples, maximum 302.2 ms); the median next dispatch is
+  49.0 and 56.0 ms. The failing samples are single outliers next to medians of
+  35-60 ms in the same run, for example queue 115.3 ms and first paint
+  272.7 ms at delay 0 in run 48110030910.
+- **The runner is the variable.** The fixture's 1 ms `Task.Delay` probe
+  (`FIXTURE_TIMERS mode=start`) took a mean of 12-60 ms (maximum 24-223 ms)
+  on hosted runs before and after the merge, against 1.2-1.6 ms on this Mac.
+- **ABBA on this Mac, no difference.** Release fixtures of `92a8ab4` (A, same
+  library, demo and fixture code as `8edb1c0`) and `f0c60fc` (B), both with
+  only the snapshot-capture suite removed (display EDR headroom on this Mac;
+  uncommitted), run alternately 16 times (ABBA x4, 1-minute load 3.2-4.9,
+  another session using the Mac):
+
+  | Measurement (median, ms) | A `92a8ab4` | B `f0c60fc` |
+  | --- | ---: | ---: |
+  | Queued Spread->Single first paint (48 each) | 28.4 | 28.1 |
+  | Queued Spread->Single next dispatch | 27.9 | 28.1 |
+  | Queued Single->Spread next dispatch (48 each) | 27.4 | 27.4 |
+  | Queued Single->Content next dispatch (48 each) | 27.4 | 27.5 |
+  | Queued capture switch first paint (8 each) | 60.1 | 61.3 |
+  | Spread first open, handler / dispatch (8 each) | 29.6 / 72.0 | 29.9 / 72.5 |
+  | Book first open, handler / dispatch (8 each) | 35.7 / 114.8 | 37.2 / 119.1 |
+  | scene-switch-timing suite wall time (8 each) | 5847 | 5851 |
+
+  Book's dispatch on A ranges 96.7-127.0 ms (two fast runs at 97), on B
+  115.9-127.5 ms. All 16 runs passed every timing check; each failed only the
+  reader accessibility traversal, which fails on this Mac at every commit.
+- **The merged code is off the switch path.** The Apple `RemovePlatformChild`
+  is unchanged; the frame-rate cap is read once per settle start; the
+  Benchmark overlay line is built only while the performance overlay is shown
+  (the Benchmark scene or the performance switch), which these checks never
+  open.
+
+The checks stay strict and can keep failing on a slow hosted runner. Options
+for the maintainer: report the hosted results without failing the job (keeping
+them strict locally and on dispatch), retry only the timing suites once on a
+hosted failure, or judge hosted timing by the per-run median against the budget
+while keeping single-sample checks locally.
+
 ## Completed validation
 
 Environment: .NET SDK 10.0.401, workload set 10.0.401.1, MAUI 10.0.110,
