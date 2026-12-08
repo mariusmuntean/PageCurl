@@ -599,6 +599,9 @@ public sealed class PageCurlView : Grid
 
         try
         {
+#if IOS || MACCATALYST
+            PageContentSnapshotter.ApplyRendererCap(_snapshotter, this);
+#endif
             var image = await _snapshotter.CaptureAsync(content, capture.Token);
             if (capture.Token.IsCancellationRequested)
             {

@@ -1,5 +1,29 @@
 # Release readiness
 
+## 0.2.0
+
+Version 0.2.0 (performance and samples plan) is prepared on `perf-and-samples`
+with the package version bumped; it is not tagged or published. See the
+[release notes](releases/0.2.0.md) and the
+[validation record](validation/release-0.2.0-2026-12/README.md). Its device
+gate is resolved: device numbers exist for an iPhone 17 Pro, an iPhone 12, a
+Galaxy S24 and a Mac ([device record](validation/devices-2026-12/README.md)),
+and on 2026-12-08 the maintainer kept every gated default. Before publishing,
+the maintainer needs:
+
+- the checks left to a person: the look of shader lighting, VoiceOver and
+  TalkBack speech, and haptics;
+- a hosted Verify run on the release commit (all four jobs);
+- the usual complete distribution, API compatibility against 0.1.2 and a
+  fresh external consumer from NuGet.org after publication.
+
+The gated defaults (adaptive meshes, Metal on Apple, shader lighting, 120 Hz
+settling) stay off in 0.2.0 by the maintainer's decision; apps opt in per
+view ([release notes](releases/0.2.0.md#kept-defaults)). A later release can
+enable one without a public API change if new device evidence supports it.
+
+## 0.1.2 and earlier
+
 The core behavior and public MAUI surface are implemented. Version 0.1.2 is
 published on NuGet.org and GitHub with complete packages and symbols. It corrects
 NuGet README formatting and leaves library behavior unchanged from 0.1.1.

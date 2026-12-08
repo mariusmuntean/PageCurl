@@ -42,7 +42,9 @@ public sealed class FixturePage : ContentPage
             }
             return;
         }
+        var fixtureTime = System.Diagnostics.Stopwatch.StartNew();
         await Task.Delay(300);
+        _results.Add(await TimerLatenessAsync("start"));
         try
         {
             foreach (var item in new[]
@@ -85,20 +87,66 @@ public sealed class FixturePage : ContentPage
         try
         {
             var window = Window!;
-            NativeMeshTests.Run(_results);
-            await DemoResizeTests.RunAsync(window, _results);
-            await DemoWindowLifecycleTests.RunAsync(window, _results);
-            await InteractiveRefreshTests.RunAsync(window, _results);
-            await SceneSwitchTimingTests.RunAsync(window, _results);
-            await DemoRegressionTests.RunAsync(window, _results);
-            await ReaderExampleTests.RunAsync(window, _results);
+            _results.Add($"SUITE_TIME snapshots elapsed_ms={fixtureTime.ElapsedMilliseconds}");
+            // Hosted pull-request CI judges repeated timing checks by their median (docs/testing.md).
+            _results.Add($"TIMING_JUDGING {TimingBudget.Judging} ({TimingBudget.Variable}={Environment.GetEnvironmentVariable(TimingBudget.Variable)})");
+            await Suite("timing-policy", () => { TimingBudgetTests.Run(_results); return Task.CompletedTask; });
+            await Suite("mesh", () => { NativeMeshTests.Run(_results); return Task.CompletedTask; });
+            await Suite("resize", () => DemoResizeTests.RunAsync(window, _results));
+            await Suite("window-lifecycle", () => DemoWindowLifecycleTests.RunAsync(window, _results));
+            await Suite("interactive-refresh", () => InteractiveRefreshTests.RunAsync(window, _results));
+            await Suite("scene-switch-timing", () => SceneSwitchTimingTests.RunAsync(window, _results));
+            await Suite("demo-regression", () => DemoRegressionTests.RunAsync(window, _results));
+            await Suite("performance-overlay", () => PerformanceOverlayTests.RunAsync(window, _results));
+            await Suite("benchmark-scene", () => BenchmarkSceneTests.RunAsync(window, _results));
+            await Suite("scene-trim", () => SceneTrimTests.RunAsync(window, _results));
+            await Suite("video-still", () => VideoSnapshotTests.RunAsync(window, _results));
+            await Suite("peel-reveal", () => PeelRevealTests.RunAsync(window, _results));
+            await Suite("calendar-flip", () => CalendarFlipTests.RunAsync(window, _results));
+            await Suite("magazine-spread", () => MagazineSpreadTests.RunAsync(window, _results));
+            await Suite("book-reader", () => BookReaderTests.RunAsync(window, _results));
+            await Suite("detail-page", () => DetailPageTests.RunAsync(window, _results));
+            // Evidence runs only (PAGECURL_PERF_D1=1): GPU surfaces, footprint and first-open costs.
+            if (Environment.GetEnvironmentVariable("PAGECURL_PERF_D1") == "1")
+                await Suite("scene-footprint", () => SceneFootprintTests.RunAsync(window, _results));
+            await Suite("texture-upload", () => TextureUploadTests.RunAsync(window, _results));
+            await Suite("frame-clock", () => FrameClockNativeTests.RunAsync(window, _results));
+            await Suite("snapshot-capture", () => SnapshotCaptureTests.RunAsync(window, _results));
+            await Suite("render-backend", () => RenderBackendNativeTests.RunAsync(window, _results));
+            await Suite("metal-backend", () => MetalBackendNativeTests.RunAsync(window, _results));
+            await Suite("metal-default", () => MetalDefaultNativeTests.RunAsync(window, _results));
+            await Suite("lighting", () => LightingNativeTests.RunAsync(window, _results));
+            await Suite("reader-example", () => ReaderExampleTests.RunAsync(window, _results));
         }
         catch (Exception exception) { _results.Add("FAIL demo " + exception); }
+        _results.Add(await TimerLatenessAsync("end"));
         if (!_results.Any(line => line.StartsWith("FAIL", StringComparison.Ordinal)))
             _results.Add("PASS all native suites");
         File.WriteAllLines(Environment.GetEnvironmentVariable("PAGECURL_TEST_OUTPUT")
             ?? Path.Combine(Path.GetTempPath(), "pagecurl-native-tests.log"), _results);
         Environment.Exit(_results.Any(line => line.StartsWith("FAIL", StringComparison.Ordinal)) ? 1 : 0);
+    }
+
+    // Environment evidence: a 1 ms .NET timer should resume within a few ms.
+    private static async Task<string> TimerLatenessAsync(string mode)
+    {
+        var samples = new double[10];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            await Task.Delay(1);
+            samples[i] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+        return FormattableString.Invariant(
+            $"FIXTURE_TIMERS mode={mode} task_delay_1ms mean_ms={samples.Average():F1} max_ms={samples.Max():F1} processors={Environment.ProcessorCount}");
+    }
+
+    // Per-suite wall time, so the hosted runner's bound can be budgeted.
+    private async Task Suite(string name, Func<Task> run)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try { await run(); }
+        finally { _results.Add($"SUITE_TIME {name} elapsed_ms={watch.ElapsedMilliseconds}"); }
     }
 
     private static void Require(bool condition, string message)

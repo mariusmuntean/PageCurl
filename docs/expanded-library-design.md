@@ -50,9 +50,13 @@ curl renderer without waiting for a new capture. After completion or
 cancellation, it returns to live content.
 
 `RefreshSnapshotAsync()` lets applications refresh dynamic content while idle.
-The video demo refreshes its cached preview on a low-frequency idle timer. If a
-platform cannot capture the video layer, the application supplies a poster view
-or image. The curl never blocks on video decoding or screen capture.
+The video demo has no refresh timer: its page is captured when Video opens
+(and on layout changes or Refresh snapshot), so a turn shows that still, not
+the playing video, and its caption says so (plan item D2). A capture costs
+35-43 ms on the UI thread on an M1 Pro Mac, too much for a periodic refresh.
+If a platform cannot capture the video layer, the application supplies a
+poster view or image. The curl never blocks on video decoding or screen
+capture.
 
 Interactive page content remains usable. Composite controls start page gestures
 from edge/corner activation strips; the center stays available to child views.
@@ -138,15 +142,17 @@ setting disables haptics. Unsupported platforms silently skip feedback.
 
 ## Showcase scenes
 
-The shell contains four scenes:
+The shell contains these scenes (trimmed by plan item D1 in 0.2.0):
 
 1. **Single page:** forward/backward paging, every edge/corner anchor, threshold
-   slider, flicks, and aspect ratio.
+   slider, flicks, aspect ratio, and the page back: mirrored/dim front,
+   solid color, or the next page (custom content). This replaced a separate
+   Backside scene.
 2. **Book spread:** right-page forward and left-page backward turns with a soft
    gutter shadow.
-3. **Content:** image, interactive MAUI `ContentView`, and video/poster snapshot
-   examples.
-4. **Backside:** mirrored/dim, solid-color, and custom-content backsides.
+3. **Content:** interactive MAUI `ContentView` and video/poster snapshot
+   examples. An image example was dropped because Single already shows images.
+4. **Benchmark:** the performance scene (plan item D3).
 
 Single's shared anchor picker demonstrates all four edges and all four corners;
 a separate corner-only scene would duplicate that capability.

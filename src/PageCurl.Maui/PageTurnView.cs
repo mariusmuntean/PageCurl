@@ -12,11 +12,22 @@ namespace PageCurl.Maui;
 /// <summary>
 /// A GPU-backed MAUI view that renders a draggable page curl using SkiaSharp.
 /// The images are supplied as SKImage instances so applications can own and
-/// cache their decoding pipeline.
+/// cache their decoding pipeline. With
+/// <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/> it can also draw on
+/// the CPU; see <see cref="RenderBackend"/>.
 /// </summary>
 public sealed class PageTurnView : SKGLView
 {
     internal Func<long> AnimationTimestampProvider { get; set; } = Stopwatch.GetTimestamp;
+
+    /// <summary>
+    /// Creates the clock that drives settling. Tests inject a manual clock; the
+    /// default is the platform's display-synchronized clock (plan item R2).
+    /// </summary>
+    internal Func<IDispatcher, IFrameClock> FrameClockFactory { get; set; } = FrameClock.CreateDefault;
+
+    /// <summary>The clock created for this view, if any. It exists only while a handler is connected.</summary>
+    internal IFrameClock? ActiveFrameClock => _frameClock;
 
     public static readonly BindableProperty FrontImageProperty = BindableProperty.Create(
         nameof(FrontImage),
@@ -151,34 +162,75 @@ public sealed class PageTurnView : SKGLView
         validateValue: PropertyValidation.IsColor,
         propertyChanged: OnVisualPropertyChanged);
 
+    /// <summary>
+    /// Selects how the view draws when the app registers the PageCurl handler
+    /// with <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>. Without that
+    /// handler the view always draws on the GPU and this property has no effect.
+    /// </summary>
+    public static readonly BindableProperty RenderBackendProperty = BindableProperty.Create(
+        nameof(RenderBackend),
+        typeof(PageRenderBackend),
+        typeof(PageTurnView),
+        PageRenderBackend.Auto,
+        validateValue: static (_, value) => value is PageRenderBackend backend
+            && Enum.IsDefined(backend));
+
+    private static readonly BindablePropertyKey ActiveRenderBackendPropertyKey = BindableProperty.CreateReadOnly(
+        nameof(ActiveRenderBackend),
+        typeof(PageRenderBackend),
+        typeof(PageTurnView),
+        PageRenderBackend.Gpu);
+
+    /// <summary>Identifies the read-only <see cref="ActiveRenderBackend"/> property.</summary>
+    public static readonly BindableProperty ActiveRenderBackendProperty = ActiveRenderBackendPropertyKey.BindableProperty;
+
+    /// <summary>
+    /// Selects the graphics API of the GPU surface when the app registers the
+    /// PageCurl handler with <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// Without that handler this property has no effect.
+    /// </summary>
+    public static readonly BindableProperty GpuApiProperty = BindableProperty.Create(
+        nameof(GpuApi),
+        typeof(PageGpuApi),
+        typeof(PageTurnView),
+        PageGpuApi.Auto,
+        validateValue: static (_, value) => value is PageGpuApi api
+            && Enum.IsDefined(api));
+
+    /// <summary>
+    /// Selects how turning pages are lit. <see cref="PageLightingQuality.Shader"/>
+    /// adds a GPU lighting effect; the software backend always shades per vertex.
+    /// </summary>
+    public static readonly BindableProperty LightingQualityProperty = BindableProperty.Create(
+        nameof(LightingQuality),
+        typeof(PageLightingQuality),
+        typeof(PageTurnView),
+        PageLightingQuality.Auto,
+        validateValue: static (_, value) => value is PageLightingQuality quality
+            && Enum.IsDefined(quality),
+        propertyChanged: OnLightingQualityChanged);
+
+    /// <summary>Identifies the <see cref="PreferHighRefreshRate"/> bindable property.</summary>
+    public static readonly BindableProperty PreferHighRefreshRateProperty = BindableProperty.Create(
+        nameof(PreferHighRefreshRate),
+        typeof(bool),
+        typeof(PageTurnView),
+        false,
+        defaultValueCreator: static _ => FrameClock.HighRefreshRateByDefault);
+
     private readonly PageCurlOptions _options;
-    private readonly PageMeshBuffer _meshBuffer;
-    private static readonly SKSamplingOptions ImageSampling = new(SKFilterMode.Linear, SKMipmapMode.Linear);
-    private SKPaint? _frontPaint;
-    private SKPaint? _backPaint;
-    private SKPaint? _imagePaint;
-    private SKPaint? _placeholderPaint;
-    private readonly SKPoint[] _frontPoints;
-    private readonly SKPoint[] _frontTexturePoints;
-    private readonly SKColor[] _frontColors;
-    private readonly SKPoint[] _backPoints;
-    private readonly SKPoint[] _backTexturePoints;
-    private readonly SKColor[] _backColors;
-    private SKShader? _frontShader;
-    private SKShader? _backShader;
-    private SKImage? _frontShaderImage;
-    private SKImage? _backShaderImage;
+    private readonly PageCurlRenderer _renderer;
+    private PageSoftwareRenderer? _softwareRenderer;
     private Vector2 _canvasSize;
     private PageViewportRect _contentViewport;
     private readonly PageTurnPointerCapture _pointerCapture = new();
     private bool _animationLoopActive;
     private int _animationGeneration;
+    private IFrameClock? _frameClock;
     private bool _eventsAttached;
     private bool _handlerDisconnected;
     private bool _syncingAnchor;
     private int _surfaceGeneration;
-    private int _previousFrontVertexCount;
-    private int _previousBackVertexCount;
     private long _frameCount;
     private double _lastFrameMilliseconds;
     private double _totalFrameMilliseconds;
@@ -194,14 +246,8 @@ public sealed class PageTurnView : SKGLView
     {
         ArgumentNullException.ThrowIfNull(options);
         _options = options;
-        _meshBuffer = new PageMeshBuffer(options);
+        _renderer = new PageCurlRenderer(options);
         Controller = new PageTurnController(options);
-        _frontPoints = new SKPoint[_meshBuffer.FrontVertices.Length];
-        _frontTexturePoints = new SKPoint[_meshBuffer.FrontVertices.Length];
-        _frontColors = new SKColor[_meshBuffer.FrontVertices.Length];
-        _backPoints = new SKPoint[_meshBuffer.BackVertices.Length];
-        _backTexturePoints = new SKPoint[_meshBuffer.BackVertices.Length];
-        _backColors = new SKColor[_meshBuffer.BackVertices.Length];
 
         var pageChangeThreshold = options.PageChangeThreshold;
         var flickEnabled = options.FlickEnabled;
@@ -212,7 +258,7 @@ public sealed class PageTurnView : SKGLView
 
         EnableTouchEvents = true;
         AttachViewHandlers();
-        EnsureGraphicsResources();
+        _renderer.EnsureResources();
     }
 
     public SKImage? FrontImage
@@ -332,7 +378,122 @@ public sealed class PageTurnView : SKGLView
 
     public PageTurnController Controller { get; }
 
+    /// <summary>
+    /// Gets or sets the requested backend: <see cref="PageRenderBackend.Auto"/>
+    /// (the default) draws on the GPU and switches once to the CPU when the GPU
+    /// surface fails. Takes effect only with
+    /// <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// </summary>
+    public PageRenderBackend RenderBackend
+    {
+        get => (PageRenderBackend)GetValue(RenderBackendProperty);
+        set => SetValue(RenderBackendProperty, value);
+    }
+
+    /// <summary>
+    /// Gets the backend that draws this view: <see cref="PageRenderBackend.Gpu"/>
+    /// or <see cref="PageRenderBackend.Software"/>. It changes when the PageCurl
+    /// handler hosts a different surface, including a GPU fallback, and raises
+    /// <see cref="BindableObject.PropertyChanged"/>. Without the PageCurl
+    /// handler it stays <see cref="PageRenderBackend.Gpu"/>.
+    /// </summary>
+    public PageRenderBackend ActiveRenderBackend => (PageRenderBackend)GetValue(ActiveRenderBackendProperty);
+
+    /// <summary>
+    /// Gets or sets the graphics API of the GPU surface:
+    /// <see cref="PageGpuApi.Auto"/> (the default) keeps SkiaSharp's own GPU
+    /// view; <see cref="PageGpuApi.Metal"/> draws through SkiaSharp's
+    /// <c>SKMetalView</c> on iOS and Mac Catalyst. It applies while
+    /// <see cref="ActiveRenderBackend"/> is <see cref="PageRenderBackend.Gpu"/>
+    /// and takes effect only with <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// </summary>
+    public PageGpuApi GpuApi
+    {
+        get => (PageGpuApi)GetValue(GpuApiProperty);
+        set => SetValue(GpuApiProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets how turning pages are lit: <see cref="PageLightingQuality.Auto"/>
+    /// (the default) lets the library choose and currently shades per vertex,
+    /// as earlier releases did; <see cref="PageLightingQuality.Shader"/> adds a
+    /// specular highlight along the bend, a soft shadow on the page underneath
+    /// and a shadow along the turning sheet's edges, drawn on the GPU. It works
+    /// with or without <see cref="PageCurlAppBuilderExtensions.UsePageCurl"/>.
+    /// </summary>
+    public PageLightingQuality LightingQuality
+    {
+        get => (PageLightingQuality)GetValue(LightingQualityProperty);
+        set => SetValue(LightingQualityProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether turn and settle animations may run above 60 frames per
+    /// second. <see langword="false"/> (the default) caps them at 60.
+    /// <see langword="true"/> lets them follow the screen's refresh rate up to 120
+    /// frames per second; 60 Hz screens are unaffected.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Higher frame rates look smoother but use more battery and run the GPU
+    /// warmer while pages move. The view draws frames only while a page turns or
+    /// settles; an idle view draws nothing whatever this is set to.
+    /// </para>
+    /// <para>
+    /// On iPhone, iOS keeps apps at 60 Hz unless the app's <c>Info.plist</c> sets
+    /// <c>CADisableMinimumFrameDurationOnPhone</c> to <c>true</c>; without that key
+    /// this property has no effect there. iPad and Mac do not need the key. On
+    /// Android, frames follow the display's current refresh rate; the view does
+    /// not ask the system to change it. iOS and Android may still lower the rate,
+    /// for example in Low Power Mode.
+    /// </para>
+    /// <para>
+    /// A change applies from the next turn or settle animation, without recreating
+    /// the view; an animation already running keeps its rate.
+    /// </para>
+    /// </remarks>
+    public bool PreferHighRefreshRate
+    {
+        get => (bool)GetValue(PreferHighRefreshRateProperty);
+        set => SetValue(PreferHighRefreshRateProperty, value);
+    }
+
+    /// <summary>
+    /// Gets the lighting this view draws with: <see cref="PageLightingQuality.Shader"/>
+    /// when it is requested (directly or through <see cref="PageLightingQuality.Auto"/>),
+    /// the view draws on the GPU and the lighting effect compiled; otherwise
+    /// <see cref="PageLightingQuality.Vertex"/>.
+    /// </summary>
+    public PageLightingQuality ActiveLightingQuality => ActiveRenderBackend == PageRenderBackend.Software
+        ? PageLightingQuality.Vertex
+        : _renderer.ActiveLightingQuality;
+
+    /// <summary>Why the lighting effect could not be created, for diagnostics; null if it never failed.</summary>
+    internal string? LightingFailure => _renderer.LightingFailure;
+
+    /// <summary>Why the PageCurl handler last gave up the GPU surface, for diagnostics; null if it never did.</summary>
+    internal string? RenderBackendFailure { get; private set; }
+
+    /// <summary>The software backend's renderer, created on first use.</summary>
+    internal PageSoftwareRenderer SoftwareRenderer => _softwareRenderer ??= new PageSoftwareRenderer(_options);
+
+    /// <summary>The software backend's renderer if it has been created.</summary>
+    internal PageSoftwareRenderer? SoftwareRendererIfCreated => _softwareRenderer;
+
     public PageCurlOptions Options => _options;
+
+    /// <summary>
+    /// Gets the mesh this view draws: <see cref="PageMeshTessellation.Grid"/> or
+    /// <see cref="PageMeshTessellation.Adaptive"/>, with
+    /// <see cref="PageMeshTessellation.Auto"/> in <see cref="PageCurlOptions.Tessellation"/>
+    /// resolved to the library default.
+    /// </summary>
+    public PageMeshTessellation ActiveTessellation => ActiveRenderBackend == PageRenderBackend.Software
+        ? SoftwareRenderer.Tessellation
+        : _renderer.Tessellation;
+
+    /// <summary>The renderer behind this view, for tests and diagnostics.</summary>
+    internal PageCurlRenderer PageRenderer => _renderer;
 
     /// <summary>
     /// Gets the pixel dimensions of the most recently painted surface. It is
@@ -456,15 +617,17 @@ public sealed class PageTurnView : SKGLView
             _handlerDisconnected = true;
             _pointerCapture.Cancel();
             StopAnimationLoop();
+            ReleaseFrameClock();
             Controller.Cancel(animate: false);
             DetachViewHandlers();
-            ReleaseGraphicsResources();
+            _renderer.ReleaseResources();
+            _softwareRenderer?.ReleaseResources();
             return;
         }
 
         _handlerDisconnected = false;
         AttachViewHandlers();
-        EnsureGraphicsResources();
+        _renderer.EnsureResources();
         StartAnimationLoop();
         InvalidateSurface();
         QueueSurfaceRecovery();
@@ -486,6 +649,13 @@ public sealed class PageTurnView : SKGLView
         {
             view.InvalidateSurface();
         }
+    }
+
+    private static void OnLightingQualityChanged(BindableObject bindable, object? oldValue, object? newValue)
+    {
+        var view = (PageTurnView)bindable;
+        view._renderer.LightingQuality = (PageLightingQuality)newValue!;
+        OnVisualPropertyChanged(bindable, oldValue, newValue);
     }
 
     private static void OnInteractionOptionChanged(
@@ -544,70 +714,33 @@ public sealed class PageTurnView : SKGLView
         var startAllocatedBytes = measure ? GC.GetAllocatedBytesForCurrentThread() : 0;
         try
         {
-            EnsureGraphicsResources();
-            var canvas = e.Surface.Canvas;
             var info = e.Info;
             _canvasSize = new Vector2(MathF.Max(info.Width, 0), MathF.Max(info.Height, 0));
-            canvas.Clear(ToSkColor(SurfaceColor));
-
             _contentViewport = GetContentViewport(_canvasSize);
-            var pageRect = ToSkRect(_contentViewport);
-            var pageSize = _contentViewport.Size;
             var snapshot = Controller.Snapshot;
-            var underPageImage = snapshot.Direction == PageTurnDirection.Backward
-                ? PreviousPageImage ?? UnderPageImage
-                : UnderPageImage;
-            DrawImage(canvas, underPageImage, pageRect);
-
-            if (snapshot.State == PageTurnState.Idle)
-            {
-                DrawImage(canvas, FrontImage, pageRect);
-                return;
-            }
-
-            var pose = Controller.GetCurlPose(pageSize);
-            PageCurlGeometry.Build(_meshBuffer, pageSize, pose, _options);
-            var offset = new SKPoint(_contentViewport.Origin.X, _contentViewport.Origin.Y);
-            DrawMesh(
-                canvas,
-                _meshBuffer.FrontVertices,
-                _meshBuffer.FrontVertexCount,
+            var pose = snapshot.State == PageTurnState.Idle
+                ? default
+                : Controller.GetCurlPose(_contentViewport.Size);
+            var frame = new PageCurlRenderFrame(
+                ToSkColor(SurfaceColor),
+                _contentViewport,
                 FrontImage,
-                PageBacksideMode.CustomContent,
-                1,
-                SKColors.White,
-                _frontPaint!,
-                ref _frontShader,
-                ref _frontShaderImage,
-                _frontPoints,
-                _frontTexturePoints,
-                _frontColors,
-                offset,
-                PageEdge.Auto,
-                ref _previousFrontVertexCount);
-            var backsideImage = BacksideMode switch
-            {
-                PageBacksideMode.MirroredFront => FrontImage,
-                PageBacksideMode.CustomContent => BackImage ?? FrontImage,
-                _ => null,
-            };
-            DrawMesh(
-                canvas,
-                _meshBuffer.BackVertices,
-                _meshBuffer.BackVertexCount,
-                backsideImage,
+                BackImage,
+                UnderPageImage,
+                PreviousPageImage,
                 BacksideMode,
                 BacksideDimFactor,
                 ToSkColor(BacksideColor),
-                _backPaint!,
-                ref _backShader,
-                ref _backShaderImage,
-                _backPoints,
-                _backTexturePoints,
-                _backColors,
-                offset,
-                snapshot.FreeEdge,
-                ref _previousBackVertexCount);
+                snapshot,
+                pose);
+            if (e is SoftwarePaintSurfaceEventArgs)
+            {
+                SoftwareRenderer.Render(e.Surface.Canvas, info, in frame);
+            }
+            else
+            {
+                _renderer.Render(e.Surface.Canvas, e.Surface.Context, in frame);
+            }
         }
         finally
         {
@@ -622,6 +755,31 @@ public sealed class PageTurnView : SKGLView
                 _maxFrameAllocatedBytes = Math.Max(_maxFrameAllocatedBytes, allocatedBytes);
             }
         }
+    }
+
+    /// <summary>
+    /// Paints one frame of the software backend: the PageCurl handler calls
+    /// this from its raster canvas. Subscribers of <see cref="SKGLView.PaintSurface"/>
+    /// receive the raster surface; its <c>Context</c> and the event's
+    /// <see cref="SKPaintGLSurfaceEventArgs.BackendRenderTarget"/> are null.
+    /// </summary>
+    internal void PaintSoftwareFrame(SKSurface surface, SKImageInfo info, SKImageInfo rawInfo)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        ((SkiaSharp.Views.Maui.ISKGLView)this).OnPaintSurface(new SoftwarePaintSurfaceEventArgs(surface, info, rawInfo));
+    }
+
+    /// <summary>Called by the PageCurl handler when it hosts a surface for <paramref name="backend"/>.</summary>
+    internal void OnRenderBackendActivated(PageRenderBackend backend, string? failure)
+    {
+        if (failure is not null) RenderBackendFailure = failure;
+        if (backend != PageRenderBackend.Software)
+        {
+            // The owned low-resolution surface is not needed on the GPU.
+            _softwareRenderer?.ReleaseResources();
+        }
+
+        SetValue(ActiveRenderBackendPropertyKey, backend);
     }
 
     private void OnTouch(object? sender, SKTouchEventArgs e)
@@ -682,11 +840,17 @@ public sealed class PageTurnView : SKGLView
             return;
         }
 
+        var clock = _frameClock ??= FrameClockFactory(Dispatcher);
         _animationLoopActive = true;
         var generation = ++_animationGeneration;
         var timestampProvider = AnimationTimestampProvider;
         var previousTimestamp = timestampProvider();
-        Dispatcher.StartTimer(TimeSpan.FromMilliseconds(16), () =>
+        // End any run this view no longer tracks before starting the new one.
+        clock.Stop();
+        // Read on every start, so a PreferHighRefreshRate change applies to the
+        // next animation on the same clock.
+        clock.MaximumFramesPerSecond = FrameClock.MaximumFramesPerSecondFor(PreferHighRefreshRate);
+        var started = clock.Start(() =>
         {
             if (_handlerDisconnected || Handler is null || generation != _animationGeneration)
             {
@@ -708,19 +872,11 @@ public sealed class PageTurnView : SKGLView
 
             return active;
         });
+        if (!started && generation == _animationGeneration) _animationLoopActive = false;
     }
 
-    private void DrawImage(SKCanvas canvas, SKImage? image, SKRect destination)
-    {
-        if (image is null)
-        {
-            canvas.DrawRect(destination, _placeholderPaint!);
-            return;
-        }
-
-        canvas.DrawImage(image, destination, ImageSampling, _imagePaint!);
-    }
-
+    // Retained with its original signature: the native Apple fixture
+    // (NativeMeshTests) invokes it through reflection.
     private static void DrawMesh(
         SKCanvas canvas,
         MeshVertex[] vertices,
@@ -737,73 +893,24 @@ public sealed class PageTurnView : SKGLView
         SKColor[] colors,
         SKPoint offset,
         PageEdge freeEdge,
-        ref int previousCount)
-    {
-        if (count < 3)
-        {
-            return;
-        }
-
-        EnsureShader(image, ref shader, ref shaderImage);
-        paint.Shader = shader;
-        var imageWidth = image?.Width ?? 1;
-        var imageHeight = image?.Height ?? 1;
-        for (var i = 0; i < count; i++)
-        {
-            var vertex = vertices[i];
-            points[i] = new SKPoint(vertex.Position.X + offset.X, vertex.Position.Y + offset.Y);
-            var texture = vertex.TextureCoordinate;
-            if (backsideMode == PageBacksideMode.CustomContent)
-            {
-                texture = freeEdge switch
-                {
-                    PageEdge.Left or PageEdge.Right => new(1 - texture.X, texture.Y),
-                    PageEdge.Top or PageEdge.Bottom => new(texture.X, 1 - texture.Y),
-                    _ => texture,
-                };
-            }
-            var sample = PageBacksideMapping.Map(
-                backsideMode,
-                texture,
-                vertex.Shade,
-                dimFactor);
-            texturePoints[i] = new SKPoint(
-                sample.TextureCoordinate.X * imageWidth,
-                sample.TextureCoordinate.Y * imageHeight);
-            var shade = Math.Clamp(sample.Shade, 0, 1);
-            colors[i] = sample.UsesTexture && image is not null
-                ? ShadeColor(SKColors.White, shade)
-                : ShadeColor(solidColor, shade);
-        }
-
-        // The public Skia API consumes whole arrays. Only the previously used
-        // tail needs clearing; untouched storage is already transparent.
-        for (var i = count; i < previousCount; i++)
-        {
-            points[i] = default;
-            texturePoints[i] = default;
-            colors[i] = SKColors.Transparent;
-        }
-
-        previousCount = count;
-        // The array draw overload leaves the native vertex copy to finalization.
-        // Own that copy explicitly so large frames release it promptly.
-        using var mesh = SKVertices.CreateCopy(SKVertexMode.Triangles, points, texturePoints, colors);
-        canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
-        paint.Shader = null;
-    }
-
-    private static void EnsureShader(SKImage? image, ref SKShader? shader, ref SKImage? shaderImage)
-    {
-        if (ReferenceEquals(image, shaderImage))
-        {
-            return;
-        }
-
-        shader?.Dispose();
-        shader = image?.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp);
-        shaderImage = image;
-    }
+        ref int previousCount) =>
+        PageCurlRenderer.DrawMesh(
+            canvas,
+            vertices,
+            count,
+            image,
+            backsideMode,
+            dimFactor,
+            solidColor,
+            paint,
+            ref shader,
+            ref shaderImage,
+            points,
+            texturePoints,
+            colors,
+            offset,
+            freeEdge,
+            ref previousCount);
 
     private void AttachViewHandlers()
     {
@@ -845,41 +952,26 @@ public sealed class PageTurnView : SKGLView
                 // An iOS GL surface can reject its first draw while the native
                 // window is still becoming active. One on-demand retry avoids
                 // a blank idle page without enabling a permanent render loop.
+                // Kept for the Metal surface (plan item R5): SKMetalView also
+                // skips a draw without a drawable, and the retry costs one frame.
                 InvalidateSurface();
             }
         });
-    }
-
-    private void EnsureGraphicsResources()
-    {
-        _frontPaint ??= new SKPaint { IsAntialias = true };
-        _backPaint ??= new SKPaint { IsAntialias = true };
-        _imagePaint ??= new SKPaint { Color = SKColors.White, IsAntialias = true };
-        _placeholderPaint ??= new SKPaint { Color = new SKColor(250, 250, 250), IsAntialias = true };
-    }
-
-    private void ReleaseGraphicsResources()
-    {
-        _frontShader?.Dispose();
-        _frontShader = null;
-        _frontShaderImage = null;
-        _backShader?.Dispose();
-        _backShader = null;
-        _backShaderImage = null;
-        _frontPaint?.Dispose();
-        _frontPaint = null;
-        _backPaint?.Dispose();
-        _backPaint = null;
-        _imagePaint?.Dispose();
-        _imagePaint = null;
-        _placeholderPaint?.Dispose();
-        _placeholderPaint = null;
     }
 
     private void StopAnimationLoop()
     {
         _animationGeneration++;
         _animationLoopActive = false;
+        _frameClock?.Stop();
+    }
+
+    // Handler teardown: no clock outlives the native view.
+    private void ReleaseFrameClock()
+    {
+        var clock = _frameClock;
+        _frameClock = null;
+        clock?.Dispose();
     }
 
     // Fitted viewports may letterbox, so presses outside the page are rejected.
@@ -957,11 +1049,10 @@ public sealed class PageTurnView : SKGLView
         return new Vector2(location.X - viewport.Origin.X, location.Y - viewport.Origin.Y);
     }
 
-    private static SKRect ToSkRect(PageViewportRect viewport) => new(
-        viewport.Origin.X,
-        viewport.Origin.Y,
-        viewport.Origin.X + viewport.Size.X,
-        viewport.Origin.Y + viewport.Size.Y);
+    // Marks a frame drawn by the software backend. GPU frames come from
+    // SkiaSharp with a backend render target; this type is never one of them.
+    private sealed class SoftwarePaintSurfaceEventArgs(SKSurface surface, SKImageInfo info, SKImageInfo rawInfo)
+        : SKPaintGLSurfaceEventArgs(surface, null!, GRSurfaceOrigin.TopLeft, info, rawInfo);
 
     private static bool IsValidPageSize(Vector2 value) =>
         float.IsFinite(value.X) && float.IsFinite(value.Y) && value.X > 0 && value.Y > 0;
@@ -974,10 +1065,4 @@ public sealed class PageTurnView : SKGLView
 
     private static byte ToByte(float component) =>
         (byte)Math.Clamp((int)MathF.Round(component * 255), 0, 255);
-
-    private static SKColor ShadeColor(SKColor color, float shade) => new(
-        (byte)Math.Clamp((int)MathF.Round(color.Red * shade), 0, 255),
-        (byte)Math.Clamp((int)MathF.Round(color.Green * shade), 0, 255),
-        (byte)Math.Clamp((int)MathF.Round(color.Blue * shade), 0, 255),
-        color.Alpha);
 }

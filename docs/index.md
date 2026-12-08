@@ -20,6 +20,7 @@ use these repository pages for architecture and validation details:
 - [Platform notes](platform-notes.md): SDK, workloads, and host limitations.
 - [Compatibility](compatibility.md): target and evidence matrix.
 - [Release readiness](release-readiness.md): remaining production gates.
+- [0.2.0 release notes](releases/0.2.0.md): what 0.2.0 ships, what is opt-in and what is gated.
 - [Requirements status](requirements-status.md): implemented behavior and open
   evidence work.
 - [Expanded library design](expanded-library-design.md): approved content,

@@ -23,7 +23,7 @@ and the public API understandable to a MAUI application developer.
 
 ## Required checks
 
-Use [`pagecurl-maui-validation`](.agents/skills/pagecurl-maui-validation/SKILL.md)
+Use [`pagecurl-maui-validation`](.claude/skills/pagecurl-maui-validation/SKILL.md)
 for command and target selection. Choose the smallest relevant path: core
 behavior needs the dependency-free runner; adapter and public API changes need
 neutral MAUI checks; platform changes need that platform's explicit target.

@@ -15,6 +15,10 @@ presses during settling leave the pending completion intact.
 `PageTurnView` borrows images. Your application must keep them alive until they
 are no longer assigned or used by an active turn.
 
+On a GPU surface, `PageTurnView` uploads a texture copy of each assigned image
+while idle, so the first frame of a turn does not upload it. The library owns
+and disposes those copies; your images are never disposed by the view.
+
 `PageCurlView` and `PageSpreadView` own their captured textures. They reject and
 dispose obsolete captures, retain a last-good frame on failure, and keep active
 turn textures stable until the turn ends. Supplied destination images on

@@ -75,7 +75,7 @@ SkiaSharp 4.150.1 and Xcode 27.0. Apple version checking stayed enabled.
 | iOS Release simulator demo | [Final source build passed](ios-build.log); existing deprecated Settings.plist warning |
 | iOS smoke | [Build, install, launch and light/dark captures completed; HID step failed](ios-smoke.log) because Xcode has no SimulatorKit framework |
 
-Commands follow the [repository validation skill](../../../.agents/skills/pagecurl-maui-validation/SKILL.md).
+Commands follow the [repository validation skill](../../../.claude/skills/pagecurl-maui-validation/SKILL.md).
 The native assertion host was run with the bounded driver and explicit output
 file. Package consumption used an isolated local feed and empty cache; the
 native package was also packed and inspected separately. Builds used explicit

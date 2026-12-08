@@ -8,11 +8,26 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      Allocation checks measure warmed frames. With tiered compilation a method
+      is re-jitted (Tier0, instrumented Tier0, Tier1) after timed call-count
+      thresholds, and that one-time transition can allocate on the calling
+      thread inside a measured frame. Without tiering every method gets its
+      final code on its first (warm-up) call. See AllocationWindow.cs.
+    -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/PageCurl.Core/PageCurl.Core.csproj" />
     <ProjectReference Include="../../src/PageCurl.Maui/PageCurl.Maui.csproj" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Renderer golden references; regenerate only with tools/regenerate-goldens.sh. -->
+    <None Include="Golden/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Shader lighting references (R7); regenerate only with tools/regenerate-lighting-goldens.sh. -->
+    <None Include="GoldenLighting/*.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

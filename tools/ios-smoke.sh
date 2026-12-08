@@ -63,7 +63,7 @@ assert_demo_foreground() {
             && echo "$ui" | rg -q '"AXLabel":"Single"' \
             && echo "$ui" | rg -q '"AXLabel":"Spread"' \
             && echo "$ui" | rg -q '"AXLabel":"Content"' \
-            && echo "$ui" | rg -q '"AXLabel":"Backside"' \
+            && echo "$ui" | rg -q '"AXLabel":"Benchmark"' \
             && echo "$ui" | rg -q '"AXLabel":"Options"' \
             && ! echo "$ui" | rg -q '"AXLabel":"(↖|↗|↙|↘|‹|›|⌃  TOP EDGE  ⌃|⌄  BOTTOM EDGE  ⌄)"'; then
             return 0
@@ -166,11 +166,9 @@ capture_feature_scenes() {
     xcrun simctl io "$DEVICE" screenshot "$OUTPUT/spread.png" >/dev/null
     capture_mid_swipe "Two-page spread. Drag the outer edge of either page." "spread-curl.png" 0.54
 
+    # Content opens on View; its former Image kind is covered by Video below (D1).
     tap_label "Content"
     wait_for_label "Live content"
-    wait_for_label "Big Buck Bunny standing beside a tree"
-    sleep 1
-    xcrun simctl io "$DEVICE" screenshot "$OUTPUT/content-image.png" >/dev/null
     tap_label "Options"
     wait_for_label "View"
     tap_label "View"
@@ -191,13 +189,21 @@ capture_feature_scenes() {
     sleep 2
     xcrun simctl io "$DEVICE" screenshot "$OUTPUT/content-video-later.png" >/dev/null
 
-    tap_label "Backside"
-    wait_for_label "The other side"
+    # The former Backside scene is Single's Page back (D1).
+    tap_label "Single"
+    wait_for_label "One page"
+    tap_label "Options"
+    wait_for_label "Page"
+    tap_label "Page"
+    tap_label "Close"
     sleep 1
     xcrun simctl io "$DEVICE" screenshot "$OUTPUT/backside.png" >/dev/null
-    capture_mid_swipe "Page 1. A page should feel certain." "backside-curl.png" 0.78 0.55 4.25
+    capture_mid_swipe "Single interactive page. Drag any free edge or corner." "backside-curl.png" 0.78 0.55 4.25
 
-    tap_label "Single"
+    tap_label "Options"
+    wait_for_label "Mirror"
+    tap_label "Mirror"
+    tap_label "Close"
     wait_for_label "One page"
 }
 
@@ -237,4 +243,4 @@ echo "Device: $DEVICE"
 echo "Device record:"
 xcrun simctl list devices | awk -v id="$DEVICE" 'index($0, id) && record == "" { record = $0 } END { print record }'
 echo "App: $APP"
-echo "Screenshots: $OUTPUT/light.png $OUTPUT/dark.png $OUTPUT/options.png $OUTPUT/spread.png $OUTPUT/spread-curl.png $OUTPUT/content-image.png $OUTPUT/content-view.png $OUTPUT/content-video.png $OUTPUT/content-video-later.png $OUTPUT/backside.png $OUTPUT/backside-curl.png"
+echo "Screenshots: $OUTPUT/light.png $OUTPUT/dark.png $OUTPUT/options.png $OUTPUT/spread.png $OUTPUT/spread-curl.png $OUTPUT/content-view.png $OUTPUT/content-video.png $OUTPUT/content-video-later.png $OUTPUT/backside.png $OUTPUT/backside-curl.png"

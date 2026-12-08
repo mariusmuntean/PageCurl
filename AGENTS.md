@@ -17,7 +17,8 @@
 
 ## Validation routing
 
-- Use `$pagecurl-maui-validation` for PageCurl changes, build failures, CI changes, workload issues, rendering checks, and device validation.
+- Use the `pagecurl-maui-validation` skill for PageCurl changes, build failures, CI changes, workload issues, rendering checks, and device validation.
+- Use the `pagecurl-showcase-checks` skill for demo presentation, page copy, accessibility labels, and computer-control journeys.
 - Run the dependency-free core test runner for geometry and interaction changes.
 - Run the neutral MAUI build for adapter and packaging changes.
 - Use explicit Android, iOS, or Mac Catalyst targets for platform changes.

@@ -58,7 +58,9 @@ rotation around the spine. The bend stays outside the attached edge. The radius
 never drops below six percent of the shorter page
 dimension, which keeps the curl round instead of forming a crease.
 
-The selected hinge stays stationary. When a drag exceeds the reachable curl,
+The selected hinge stays stationary. A single-page pull nearly parallel to the
+hinge can leave the grab behind it along the pull; the fold then starts at the
+hinge, so only the material beyond it bends. When a drag exceeds the reachable curl,
 the mapping remains bounded instead of stretching the page. Near the turn
 endpoints, the preferred radius relaxes toward a flat sheet.
 
@@ -70,6 +72,40 @@ so the nearer underside covers the front during a deep curl. Extra clipping
 storage grows with rows plus columns rather than with every cell; only cells
 crossed by the straight facing seam need additional vertices.
 
+The adaptive strip mesh (`PageCurlGeometry.BuildAdaptive`, single-page edge
+turns) bounds texture error instead of cell count: no rendered point of a bend
+chord samples the page more than 0.01 page units from its exact material point.
+Near the tangent the sheet is seen edge-on, so a small screen error moves the
+sampled texture a long way; the steps are finest there and grow away from it.
+At most 96 steps are used on each side of the tangent; when a very large page
+or radius would need more, the tolerance is loosened until the steps fit. On a
+1170 by 1560 page this gives about 1.2k vertices instead of 25k. Spread
+strips use the same
+steps around the spread mapping's tangent and the same rigid hinge rotation
+as the grid. Pinned-corner wedges bound the same texture
+error on each wedge's far chord: a wedge of screen angle d is off by at most
+about rho times d squared times (1 minus the cone sine squared) over 8, with
+rho bounded by the page diagonal. Steps are at most pi/8 of screen angle, and
+at most 192 wedges are used, loosening the tolerance like the strips. Near
+the minimum cone sine the grid's large cells at the apex reverse orientation
+and, in the generated test poses, sample the page over 2,000 page units off;
+while the budget holds the wedges stay within the tolerance plus float
+precision.
+
+Renderers draw the grid unless `PageCurlOptions.Tessellation` is
+`PageMeshTessellation.Adaptive`; the default, `Auto`, currently means the grid
+and switches to adaptive meshes only after device measurements confirm them.
+Adaptive frames render the 31 golden poses within the same tolerance as the
+grid. On a CPU raster surface the mesh's shape matters as much as its size:
+the rasterizer walks every triangle one scanline at a time, and the long, thin
+wedge triangles of a pinned-corner turn cross about 60% more scanlines than the
+grid's compact cells for the same area, so a cone frame rasterizes about 9%
+slower on the CPU even though building and submitting it is about 30 times
+cheaper. Edge and spread strips do not show this. On the iPhone 17 Pro's GPU
+the adaptive pinned-corner runs had a 23% higher median worst frame than the
+grid, one reason the maintainer kept `Grid` as the default (G4,
+[device record](validation/devices-2026-12/README.md)).
+
 `PageAspectLayout.Fit` uses width divided by height. Pass a positive explicit
 ratio, `0` for intrinsic content size, or let the `0.75` fallback apply when no
 intrinsic size exists.
@@ -77,6 +113,27 @@ intrinsic size exists.
 Per-vertex shade provides restrained curvature light. Physically complete
 self-shadowing, perspective, collision, and multi-sheet contact are outside the
 current renderer. Add them only after representative device profiling.
+
+`PageTurnView.LightingQuality = Shader` (plan item R7, opt-in) keeps that
+shade and adds three effects on GPU frames. A specular band along the bend is
+an SkSL color filter evaluated per pixel: the front mesh is drawn a second
+time with its vertex colors, whose red channel carries the interpolated shade,
+and the filter adds white where the shade marks the bend (0.905 to 0.995,
+peak 0.95: about a quarter turn into a cylinder curl, the steepest part of a
+spread's gentle bend, along a cone's bent generators). A shadow of the turning
+sheet (its front and flap silhouettes blurred twice, wide and faint plus
+narrow and darker) is drawn before the sheet, so only the uncovered page
+underneath keeps it; a single page clips it to the page, a spread sheet may
+shadow the facing page. A narrow edge shadow of the flap is drawn after the
+front page, so it falls along the flap's edges on the page it lies on. The
+flap's underside and flat paper are drawn exactly as with vertex shading.
+Because the highlight reads the interpolated shade, grid and adaptive meshes
+place it slightly differently. `Auto` resolves to `Vertex` (internal
+`PageCurlRenderer.AutoLightingQuality`); the maintainer kept that default
+after the device checks (R7, 2026-12-08).
+The software backend and raster canvases always shade per vertex, and so does
+a renderer whose effect fails to compile (`ActiveLightingQuality` reports
+`Vertex`).
 
 
 For spreads, the bend relaxes at each endpoint and a rigid hinge rotation

@@ -28,7 +28,7 @@ Mac Catalyst demo at normal speed.
 Install from your MAUI application's directory:
 
 ```bash
-dotnet add package PageCurl.Maui --version 0.1.2
+dotnet add package PageCurl.Maui --version 0.2.0
 ```
 
 `PageCurl.Core` comes transitively with the MAUI package.
@@ -42,6 +42,18 @@ using SkiaSharp.Views.Maui.Controls.Hosting;
 builder.UseMauiApp<App>().UseSkiaSharp();
 ```
 
+Optionally also call `UsePageCurl()` (namespace `PageCurl.Maui`) after
+`UseSkiaSharp()`. It registers the PageCurl handler, which falls back once to
+CPU drawing when a GPU view cannot draw and lets views choose a GPU view
+(`GpuApi`, Metal on iOS and Mac Catalyst) and drawing (`RenderBackend`).
+Without it the control draws through SkiaSharp's own view, as in 0.1.2.
+
+Version 0.2.0 is additive: settling on the display's clock, textures uploaded
+while idle and single-pass Apple snapshots are on by default; adaptive meshes,
+Metal, shader lighting and 120 Hz turns (`PreferHighRefreshRate`) are opt-in;
+after device checks the maintainer kept them off by default. See the
+[0.2.0 release notes](docs/releases/0.2.0.md).
+
 The [quick start](docs/site/getting-started.md) covers XAML setup and navigation;
 the [small reader example](docs/site/spreads.md#small-reader-example) adds a complete
 five-page book with capture readiness, retry and an odd final page;
@@ -50,9 +62,18 @@ lists public signatures.
 
 ## Try the sample
 
-The sample has Single, Spread, Content and Backside scenes. It demonstrates
-navigation boundaries, edge/corner anchors, live controls, local video,
-backside choices, reduced motion and haptics.
+The sample has Single, Spread, Content, Benchmark, Peel, Calendar, Magazine
+and Book scenes. It demonstrates navigation boundaries, edge/corner anchors, a
+sticky note peeled from a pinned corner to reveal an answer, a wall calendar
+whose months flip up over a top binding, a magazine whose full-bleed pictures
+run across both pages of a spread, a book reader with two public-domain
+chapters set into pages, a page slider and an odd final page, page-back
+choices (the front
+reversed, a plain color or the next page), live controls, local video,
+reduced motion and haptics. Its Options panel has a
+performance overlay with a scripted 20-page run for measuring frame times,
+and a Benchmark scene compares mesh, drawing, graphics view, lighting and
+120 Hz settings on one page.
 
 Use the SDK and workload set pinned in `global.json`. From the repository root
 on macOS:

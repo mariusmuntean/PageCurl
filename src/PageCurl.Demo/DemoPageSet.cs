@@ -21,9 +21,11 @@ public sealed class DemoPageSet : IDisposable
             for (var index = 0; index < DemoPageCopy.Pages.Count; index++)
             {
                 var copy = DemoPageCopy.Pages[index];
-                var scale = index == 6 ? 2 : 1;
+                // The high-detail page (D8) keeps twice the pixel size, so the
+                // scripted turns and the Benchmark scene still turn one 2x page.
+                var scale = index == DemoPageCopy.DetailPageIndex ? 2 : 1;
                 var page = CreatePage(new PageDefinition(copy.Title, copy.Eyebrow, copy.Body,
-                    index + 1, 900 * scale, 1200 * scale, $"{index + 1:00}"));
+                    index + 1, 900 * scale, 1200 * scale, $"{index + 1:00}", index == DemoPageCopy.DetailPageIndex));
                 pages.Add(page);
             }
 
@@ -89,6 +91,17 @@ public sealed class DemoPageSet : IDisposable
         var right = definition.Width - (84 * scale);
         canvas.DrawRect(left, 72 * scale, 54 * scale, 8 * scale, cobaltPaint);
         canvas.DrawText(definition.Eyebrow, left, 130 * scale, SKTextAlign.Left, eyebrowFont, cobaltPaint);
+        if (definition.Detail)
+        {
+            // A shorter heading leaves the lower half of the page to the map.
+            DrawWrappedText(canvas, definition.Title, left, 215 * scale, right - left, 78 * scale, titleFont, inkPaint, 2);
+            canvas.DrawLine(left, 335 * scale, right, 335 * scale, rulePaint);
+            DrawWrappedText(canvas, definition.Body, left, 395 * scale, right - left, 48 * scale, bodyFont, mutedPaint, 3);
+            DetailMapPage.Draw(canvas, scale);
+            DrawFooter(canvas, definition, left, right, scale, eyebrowFont, numberFont, mutedPaint, inkPaint, cobaltPaint);
+            return SKImage.FromBitmap(bitmap);
+        }
+
         DrawWrappedText(canvas, definition.Title, left, 255 * scale, right - left, 78 * scale, titleFont, inkPaint, 3);
         canvas.DrawLine(left, 515 * scale, right, 515 * scale, rulePaint);
         DrawWrappedText(canvas, definition.Body, left, 585 * scale, right - left, 48 * scale, bodyFont, mutedPaint, 5);
@@ -104,12 +117,26 @@ public sealed class DemoPageSet : IDisposable
                 i == 0 ? cobaltPaint : rulePaint);
         }
 
+        DrawFooter(canvas, definition, left, right, scale, eyebrowFont, numberFont, mutedPaint, inkPaint, cobaltPaint);
+        return SKImage.FromBitmap(bitmap);
+    }
+
+    private static void DrawFooter(
+        SKCanvas canvas,
+        PageDefinition definition,
+        float left,
+        float right,
+        float scale,
+        SKFont eyebrowFont,
+        SKFont numberFont,
+        SKPaint mutedPaint,
+        SKPaint inkPaint,
+        SKPaint cobaltPaint)
+    {
         canvas.DrawText("PAGECURL.MAUI", left, definition.Height - (72 * scale), SKTextAlign.Left, eyebrowFont, mutedPaint);
         canvas.DrawText(definition.Folio, right, definition.Height - (72 * scale), SKTextAlign.Right, numberFont, inkPaint);
         canvas.DrawCircle(right - (24 * scale), 72 * scale, 7 * scale, cobaltPaint);
         canvas.DrawLine(right - (72 * scale), 72 * scale, right, 144 * scale, cobaltPaint);
-
-        return SKImage.FromBitmap(bitmap);
     }
 
     private static void DrawWrappedText(
@@ -158,5 +185,6 @@ public sealed class DemoPageSet : IDisposable
         int Number,
         int Width,
         int Height,
-        string Folio);
+        string Folio,
+        bool Detail);
 }

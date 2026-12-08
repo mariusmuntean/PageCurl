@@ -40,7 +40,23 @@ internal static class Program
             Console.WriteLine($"PASS {nameof(PageCurlViewTests)}");
             await PageSpreadViewTests.RunAllAsync();
             Console.WriteLine($"PASS {nameof(PageSpreadViewTests)}");
-            Console.WriteLine("All 5 MAUI test groups passed.");
+            PageCurlRendererTests.RunAll();
+            Console.WriteLine($"PASS {nameof(PageCurlRendererTests)}");
+            GoldenImageTests.RunAll();
+            Console.WriteLine($"PASS {nameof(GoldenImageTests)}");
+            PageTextureCacheTests.RunAll();
+            Console.WriteLine($"PASS {nameof(PageTextureCacheTests)}");
+            FrameClockTests.RunAll();
+            Console.WriteLine($"PASS {nameof(FrameClockTests)}");
+            RenderBackendTests.RunAll();
+            Console.WriteLine($"PASS {nameof(RenderBackendTests)}");
+            MetalBackendTests.RunAll();
+            Console.WriteLine($"PASS {nameof(MetalBackendTests)}");
+            MetalDefaultTests.RunAll();
+            Console.WriteLine($"PASS {nameof(MetalDefaultTests)}");
+            LightingTests.RunAll();
+            Console.WriteLine($"PASS {nameof(LightingTests)}");
+            Console.WriteLine("All 13 MAUI test groups passed.");
             return 0;
         }
         catch (Exception exception)

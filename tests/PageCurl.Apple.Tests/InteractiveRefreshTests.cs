@@ -15,6 +15,9 @@ internal static class InteractiveRefreshTests
     public static async Task RunAsync(Window window, List<string> results)
     {
         var page = new MainPage();
+        // D1: the Content view is created on first open; open it before the lookup.
+        Click(page, "ContentSceneButton");
+        Click(page, "SingleSceneButton");
         var content = page.FindByName<PageCurlView>("ContentPageView");
         var original = SnapshotterField.GetValue(content);
         var captures = new ObservedSnapshotter();
@@ -41,9 +44,10 @@ internal static class InteractiveRefreshTests
     {
         var cases = new (string Name, string[] Buttons, bool? SameView, bool StopWindow, bool ReadyStatus)[]
         {
-            ("Interactive-to-Image replacement", ["ImageContentButton"], false, false, false),
+            // D1 removed Content -> Image; the Image replacement case is the
+            // Video replacement case below (maintainer approval, 2026-12-06).
             ("Interactive-to-Video replacement", ["VideoContentButton"], false, false, false),
-            ("Interactive-to-Image-to-Interactive re-entry", ["ImageContentButton", "InteractiveContentButton"], true, false, true),
+            ("Interactive-to-Video-to-Interactive re-entry", ["VideoContentButton", "InteractiveContentButton"], true, false, true),
             ("hidden scene re-entry", ["SingleSceneButton", "ContentSceneButton"], null, false, true),
             ("window stop", [], null, true, true),
         };
@@ -127,7 +131,7 @@ internal static class InteractiveRefreshTests
             Click(page, "InteractiveContentButton");
             Require(ReferenceEquals(live, content.FrontContent) && status.Text == "Capturing",
                 "Selecting the existing content kind cleared an active capture status.");
-            Click(page, "ImageContentButton");
+            Click(page, "VideoContentButton");
             Require(status.Text == "Ready",
                 "Replacing content left the incoming page displaying the obsolete Capturing status.");
             gate.Finish();

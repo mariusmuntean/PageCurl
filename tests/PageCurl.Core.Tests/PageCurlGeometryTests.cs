@@ -30,6 +30,7 @@ internal static class PageCurlGeometryTests
         Dragged_free_corner_tracks_pointer_before_limit();
         Every_free_edge_produces_a_finite_bounded_mesh();
         Every_selected_hinge_edge_remains_stationary();
+        Near_parallel_pull_keeps_the_hinge_stationary();
         Curl_radius_relaxes_at_both_turn_endpoints();
         Developable_surface_preserves_material_triangle_lengths();
         Triangle_streams_follow_surface_orientation();
@@ -485,6 +486,56 @@ internal static class PageCurlGeometryTests
                     buffer.BackVertexCount,
                     hingeEdge);
                 TestAssert.True(representedVertices > 0, $"No mesh vertices represented the {hingeEdge} hinge.");
+            }
+        }
+    }
+
+    // Regression: a pull nearly parallel to the hinge used to put the fold
+    // line behind the hinge, so the hinge and most of the page folded away.
+    private static void Near_parallel_pull_keeps_the_hinge_stationary()
+    {
+        var options = new PageCurlOptions { MeshColumns = 24, MeshRows = 32 };
+        var buffer = new PageMeshBuffer(options);
+        var w = PageSize.X;
+        var h = PageSize.Y;
+        // Across: 2% of the page width; along: 10.75% of its height.
+        var across = w * 0.02f;
+        var along = h * 0.1075f;
+        var cases = new (PageAnchor Hinge, Vector2 Grab, Vector2 Pointer)[]
+        {
+            // Left hinge, grab low on the right edge, drag mostly down.
+            (PageAnchor.Left, new(w, h * 0.705f), new(w - across, (h * 0.705f) + along)),
+            (PageAnchor.Left, new(w, h * 0.3f), new(w - across, (h * 0.3f) - along)),
+            (PageAnchor.Right, new(0, h * 0.705f), new(across, (h * 0.705f) + along)),
+            (PageAnchor.Top, new(w * 0.705f, h), new((w * 0.705f) + along, h - across)),
+            (PageAnchor.Bottom, new(w * 0.3f, 0), new((w * 0.3f) - along, across)),
+        };
+        foreach (var (hinge, grab, pointer) in cases)
+        {
+            var controller = new PageTurnController(options);
+            TestAssert.True(controller.BeginDrag(grab, PageSize, hinge), $"{hinge}: drag did not start.");
+            controller.UpdateDrag(pointer);
+            var pose = controller.GetCurlPose(PageSize);
+            TestAssert.True(pose.IsActive, $"{hinge}: pose is inactive.");
+            PageCurlGeometry.Build(buffer, PageSize, pose, options);
+            hinge.TryGetEdge(out var hingeEdge);
+            var represented = AssertHingeVerticesAreStationary(buffer.FrontVertices, buffer.FrontVertexCount, hingeEdge)
+                + AssertHingeVerticesAreStationary(buffer.BackVertices, buffer.BackVertexCount, hingeEdge);
+            TestAssert.True(represented > 0, $"{hinge}: no mesh vertices represented the hinge.");
+            AssertWithinPage(buffer.FrontVertices, buffer.FrontVertexCount, hinge);
+            AssertWithinPage(buffer.BackVertices, buffer.BackVertexCount, hinge);
+        }
+
+        static void AssertWithinPage(MeshVertex[] vertices, int count, PageAnchor hinge)
+        {
+            const float Tolerance = 0.01f;
+            for (var i = 0; i < count; i++)
+            {
+                var position = vertices[i].Position;
+                TestAssert.True(
+                    position.X >= -Tolerance && position.Y >= -Tolerance
+                        && position.X <= PageSize.X + Tolerance && position.Y <= PageSize.Y + Tolerance,
+                    $"{hinge}: vertex {i} at {position} left the page.");
             }
         }
     }

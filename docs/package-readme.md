@@ -8,7 +8,7 @@ page geometry and can also be used on its own.
 Install from your MAUI application's directory:
 
 ```bash
-dotnet add package PageCurl.Maui --version 0.1.2
+dotnet add package PageCurl.Maui --version 0.2.0
 ```
 
 | Control | Content |
@@ -24,6 +24,15 @@ using SkiaSharp.Views.Maui.Controls.Hosting;
 
 builder.UseMauiApp<App>().UseSkiaSharp();
 ```
+
+Version 0.2.0 adds opt-in rendering choices: call `UsePageCurl()` after
+`UseSkiaSharp()` for a CPU fallback and Metal on iOS and Mac Catalyst
+(`PageTurnView.RenderBackend`, `GpuApi`), and choose adaptive meshes
+(`PageCurlOptions.Tessellation`), shader lighting (`LightingQuality`) or turns
+at up to 120 fps (`PreferHighRefreshRate`; iPhone apps also need
+`CADisableMinimumFrameDurationOnPhone` in Info.plist).
+Defaults draw as in 0.1.2; see the
+[release notes](https://github.com/mariusmuntean/PageCurl/blob/master/docs/releases/0.2.0.md).
 
 The [quick start](https://mariusmuntean.github.io/PageCurl-docs/getting-started.html)
 shows XAML setup and bounded navigation. Start commands after layout and

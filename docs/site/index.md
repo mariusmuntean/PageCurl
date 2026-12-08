@@ -32,20 +32,25 @@ five-page recipe with navigation, capture retry and the odd last page.
 
 ## Current release status
 
-Version 0.1.2 is available on NuGet.org and targets .NET 10 and MAUI 10.
-Complete packages and symbols are also attached to the
-[GitHub release](https://github.com/mariusmuntean/PageCurl/releases/tag/v0.1.2).
-Version 0.1.2 corrects NuGet README formatting; library behavior is unchanged from 0.1.1.
-Public APIs may change before 1.0.
-The guides and preview follow current source. The latest constructor-setting,
-spread-readiness and resize/padding fixes are included in version 0.1.1;
-upgrade from 0.1.0 to use the corrected behavior.
+Version 0.2.0 targets .NET 10 and MAUI 10 and is prepared for release; until
+it is published on NuGet.org, the latest published version is 0.1.2
+([GitHub release](https://github.com/mariusmuntean/PageCurl/releases/tag/v0.1.2)).
+0.2.0 is additive: turns settle on the display's clock, textures upload while
+idle and Apple snapshots take one pass by default, and adaptive meshes, Metal
+on iOS and Mac Catalyst, a CPU fallback and shader lighting are opt-in
+(see [rendering choices](platforms.md#rendering-choices)). Public APIs may
+change before 1.0. The guides and preview follow current source.
 Use the [platform matrix](platforms.md) to distinguish build coverage from
 runtime and hardware validation. See the [quick start](getting-started.md)
 for package installation and a working example.
 
-The sample includes Single, Spread, Content and Backside scenes, a live counter,
-local video, anchor choices, reduced motion and page-turn commands.
+The sample includes Single, Spread, Content, Benchmark, Peel (a sticky note
+pinned at one corner that peels to reveal an answer), Calendar (month pages
+bound at the top that flip upward), Magazine (full-bleed pictures that run
+across both pages of a spread) and Book (two public-domain chapters set into
+29 pages, with a page slider and an odd final page) scenes, page-back
+choices, a live counter, local video, anchor choices, reduced motion and
+page-turn commands.
 
 Browse the [source](https://github.com/mariusmuntean/PageCurl) or
 [report an issue](https://github.com/mariusmuntean/PageCurl/issues).

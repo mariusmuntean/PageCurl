@@ -4,7 +4,7 @@ The sample now uses short instructions in place of slogans. Generated image
 pages and live page views share one copy catalog. Option descriptions explain
 what each setting does. Dark-mode option headings use a lighter accent.
 
-The repository [showcase checks skill](../../../.agents/skills/pagecurl-showcase-checks/SKILL.md)
+The repository [showcase checks skill](../../../.claude/skills/pagecurl-showcase-checks/SKILL.md)
 records the repeatable native and computer-control workflow.
 
 ## Regressions and corrections
