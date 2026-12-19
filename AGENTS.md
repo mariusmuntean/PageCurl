@@ -29,3 +29,9 @@
 - Update the relevant `docs/` page when architecture, platform notes, testing strategy, or release gates change.
 - Do not duplicate the full validation command list in this file.
 - Keep validation records limited to evidence from completed runs.
+
+## Delegating to other AI agents
+
+- Use the `ai-delegation` skill for routes, models and CLI flags.
+- Keep with the lead: the `PageCurl.Core` / `PageCurl.Maui` boundary, per-frame allocation and mesh budgets, gesture and accessibility completion paths, packaging and releases, and all device or simulator validation.
+- Briefs name the check from the `pagecurl-maui-validation` matrix that fits the change (usually the core test runner) and pipe its output through `2>&1 | tail -20`. Delegates don't run `tools/ios-smoke.sh` or native fixtures.
