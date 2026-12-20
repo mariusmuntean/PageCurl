@@ -49,8 +49,10 @@ so set an explicit value if you need a fixed behavior.
 `ActiveRenderBackend`, `ActiveTessellation` and `ActiveLightingQuality` report
 what a view actually draws with. `PageCurlView.Renderer` and
 `PageSpreadView.Overlay` expose the same properties. Adaptive meshes, Metal and
-shader lighting have run on Mac Catalyst and the iOS simulator only; measure
-them on your devices before enabling them. See the
+shader lighting have device numbers from an iPhone 17 Pro, an iPhone 12, a
+Galaxy S24 and a Mac, but no mid-range Android phone, no iPhone with an A13 or
+older chip and no Windows run; measure them on your own devices before
+enabling them. See the
 [0.2.0 release notes](https://github.com/mariusmuntean/PageCurl/blob/master/docs/releases/0.2.0.md).
 
 ## Before shipping your reader

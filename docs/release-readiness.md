@@ -2,7 +2,7 @@
 
 ## 0.2.0
 
-Version 0.2.0 (performance and samples plan) is prepared on `perf-and-samples`
+Version 0.2.0 (performance and samples plan) is merged on `master`
 with the package version bumped; it is not tagged or published. See the
 [release notes](releases/0.2.0.md) and the
 [validation record](validation/release-0.2.0-2026-12/README.md). Its device
@@ -11,11 +11,14 @@ Galaxy S24 and a Mac ([device record](validation/devices-2026-12/README.md)),
 and on 2026-12-08 the maintainer kept every gated default. Before publishing,
 the maintainer needs:
 
-- the checks left to a person: the look of shader lighting, VoiceOver and
-  TalkBack speech, and haptics;
 - a hosted Verify run on the release commit (all four jobs);
 - the usual complete distribution, API compatibility against 0.1.2 and a
   fresh external consumer from NuGet.org after publication.
+
+The look of shader lighting and haptics were verified on an iPhone 17 Pro on
+2026-12-20 ([maintainer record](validation/maintainer-checks-2026-12-20/README.md)).
+On the same day the maintainer waived the VoiceOver and TalkBack speech checks
+for 0.2.0; they remain an open known limit, not a passed gate.
 
 The gated defaults (adaptive meshes, Metal on Apple, shader lighting, 120 Hz
 settling) stay off in 0.2.0 by the maintainer's decision; apps opt in per
