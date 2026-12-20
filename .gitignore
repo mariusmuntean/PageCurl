@@ -10,6 +10,7 @@
 .dotnet-home/
 .artifacts/
 .artifacts/ios-smoke/
+.playwright-cli/
 tools/clickevent
 tools/ocr
 .superpowers/

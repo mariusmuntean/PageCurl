@@ -1,0 +1,136 @@
+# Release: bump VersionPrefix, add docs/releases/X.Y.Z.md, push the commit and
+# tag vX.Y.Z, then approve the release environment deployment. Documentation
+# publication remains manual because PageCurl-docs is a separate repository.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
+  nuget:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-distribution
+          path: artifacts/packages
+      - name: Validate release version and distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=${GITHUB_REF_NAME#v}
+          if ! printf '%s\n' "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-([0-9A-Za-z]+)([.-][0-9A-Za-z]+)*)?$'; then
+            echo "Invalid release version: $VERSION" >&2
+            exit 1
+          fi
+          grep -Fq "<VersionPrefix>$VERSION</VersionPrefix>" Directory.Build.props
+          test -f "docs/releases/$VERSION.md"
+          for package in PageCurl.Core PageCurl.Maui; do
+            for extension in nupkg snupkg; do
+              path="artifacts/packages/$package.$VERSION.$extension"
+              if [[ ! -f "$path" ]]; then
+                echo "Missing distribution file: $path" >&2
+                exit 1
+              fi
+            done
+          done
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Authenticate with NuGet trusted publishing
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: marius.muntean
+      - name: Publish Core, then MAUI, with matching symbols
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in PageCurl.Core PageCurl.Maui; do
+            dotnet nuget push "artifacts/packages/$package.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate --no-symbols
+            dotnet nuget push "artifacts/packages/$package.$VERSION.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+
+  consumer:
+    needs: nuget
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-distribution
+          path: artifacts/packages
+      - name: Verify fresh consumer from NuGet.org
+        shell: bash
+        run: bash tools/test-published-package-consumer.sh "${GITHUB_REF_NAME#v}" artifacts/packages
+
+  github-release:
+    needs: [verify, nuget, consumer]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-distribution
+          path: artifacts/packages
+      - name: Write release summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=${GITHUB_REF_NAME#v}
+          cat > release-summary.md <<EOF
+          PageCurl $VERSION is published from $GITHUB_SHA.
+
+          [Hosted Verify]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) passed all four jobs on the release commit. Both packages and symbols were accepted by NuGet.org.
+
+          - [PageCurl.Core $VERSION](https://www.nuget.org/packages/PageCurl.Core/$VERSION)
+          - [PageCurl.Maui $VERSION](https://www.nuget.org/packages/PageCurl.Maui/$VERSION)
+
+          A fresh external consumer restored exactly Core and MAUI $VERSION, built and ran from NuGet.org alone with an empty package cache. Original package entries matched the reviewed distribution; NuGet adds its repository signature.
+
+          Complete packages and symbols are attached below. See the [full release notes]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/releases/$VERSION.md) for changes, defaults, benchmarks and known limits.
+          EOF
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=${GITHUB_REF_NAME#v}
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "PageCurl $VERSION" --notes-file release-summary.md "${flags[@]}"
+            gh release upload "$GITHUB_REF_NAME" artifacts/packages/*.*nupkg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --title "PageCurl $VERSION" --notes-file release-summary.md --verify-tag "${flags[@]}" artifacts/packages/*.*nupkg
+          fi
