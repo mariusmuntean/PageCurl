@@ -2,18 +2,19 @@
 
 ## 0.2.0
 
-Version 0.2.0 (performance and samples plan) is merged on `master`
-with the package version bumped; it is not tagged or published. See the
+Version 0.2.0 (performance and samples) is tagged as `v0.2.0` (`95661e1`) and
+published on NuGet.org and GitHub. See the
 [release notes](releases/0.2.0.md) and the
 [validation record](validation/release-0.2.0-2026-12/README.md). Its device
 gate is resolved: device numbers exist for an iPhone 17 Pro, an iPhone 12, a
 Galaxy S24 and a Mac ([device record](validation/devices-2026-12/README.md)),
-and on 2026-12-08 the maintainer kept every gated default. Before publishing,
-the maintainer needs:
-
-- a hosted Verify run on the release commit (all four jobs);
-- the usual complete distribution, API compatibility against 0.1.2 and a
-  fresh external consumer from NuGet.org after publication.
+and on 2026-12-08 the maintainer kept every gated default. The hosted
+[Verify run](https://github.com/mariusmuntean/PageCurl/actions/runs/50601041445)
+passed all four jobs on the release commit, both packages passed API
+compatibility against 0.1.2, and a fresh external consumer restored exactly
+Core and MAUI 0.2.0, built and ran from NuGet.org alone after publication.
+Both packages and symbols were accepted by NuGet.org; symbol-server indexing
+is performed by NuGet and can take up to an hour.
 
 The look of shader lighting and haptics were verified on an iPhone 17 Pro on
 2026-12-20 ([maintainer record](validation/maintainer-checks-2026-12-20/README.md)).
